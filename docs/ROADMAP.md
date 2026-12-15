@@ -58,3 +58,12 @@ A personal SSC preparation workspace that turns structured PYQs into reusable sh
 4. Verify that a second account cannot access the first account’s rows.
 5. Test a timed attempt, resume, submit and review on phone and desktop.
 6. Reload offline after visiting once and check the installed PWA.
+
+## Phase 7 · Personal study tools — implemented
+
+- Detailed results, per-question timing, subject/chapter breakdowns and comparable reattempt scores.
+- Mistake notebook, bookmarks, retry incorrect/skipped questions and smart sampling.
+- Editable SSC presets, optional section deadlines, review flags, fullscreen and exam instructions.
+- Hindi question translations, optional difficulty tags and editable import previews.
+- Daily goals, streaks, accuracy trends and weak chapter summaries.
+- Local unit tests and a lightweight app-flow test. Browser and cloud end-to-end verification remain on the release checklist.

@@ -1,12 +1,16 @@
 import {uid,stamp,escapeHTML as esc,signature,validateImport,groupQuestions,scoreAttempt,makeAttempt,demoQuestions} from './core.js';
 import * as cloud from './cloud.js';
+import {summary,notebook,localized,nextSection,advanceClock,smartSelect} from './insights.js';
+import {progressPanel,resultPanel,reviewRows,notebookPanel,smartForm} from './study-ui.js';
 
 const STORAGE='testbank.workspace.v1';
 function load(){
   try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
   return {questions:demoQuestions(),attempts:[],name:'My workspace'};
 }
-let listPage=0;
+let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
+const prefs=()=>state.prefs||{lang:'en',goal:25};
+const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let state=load(), route='', menu=false, modal=null, selected=new Set(), filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const icons={
@@ -29,7 +33,7 @@ const icons={
  flag:'<path d="M5 21V4m0 0c5-4 8 4 15 0v10c-7 4-10-4-15 0"/>'
 };
 const icon=(name,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
-const nav=[['dashboard','grid','Overview'],['bank','bank','Question bank'],['shifts','layers','Shift-wise tests'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['settings','settings','Settings']];
+const nav=[['dashboard','grid','Overview'],['bank','bank','Question bank'],['shifts','layers','Shift-wise tests'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['notebook','chapter','Mistake notebook'],['settings','settings','Settings']];
 const questions=()=>state.questions.filter(q=>!q.deleted);
 const attempts=()=>state.attempts.filter(a=>!a.deleted);
 const active=()=>attempts().filter(a=>a.status==='active');
@@ -55,7 +59,8 @@ function shell(content){
 function dashboard(){
  const qs=questions(), done=attempts().filter(a=>a.status==='completed'), last=active()[0];
  const shifts=groupQuestions(qs,'shift').length, chapters=groupQuestions(qs,'chapter').length;
- const avg=done.length?Math.round(done.reduce((s,a)=>s+(scoreAttempt(a).correct/a.questions.length)*100,0)/done.length):null;
+ const total=done.reduce((n,a)=>{const s=scoreAttempt(a);return {correct:n.correct+s.correct,answered:n.answered+s.correct+s.wrong};},{correct:0,answered:0});
+ const avg=total.answered?Math.round(100*total.correct/total.answered):null;
  return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.',btn('Import questions','import','primary','upload'))}
  <section class="hero"><div class="hero-copy"><div class="hero-kicker"><span></span> STUDY WORKSPACE</div>
  <h2>${last?'Pick up where you left off':'Build your next practice session'}</h2>
@@ -66,6 +71,7 @@ function dashboard(){
  <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'Shift tests'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
  <div class="section-head"><h2>Test collections</h2></div>
  <div class="collection-grid">${[['layers','Shift-wise tests','Explore questions grouped by exam and shift.','shifts'],['chapter','Chapter tests','Practice one topic at a time.','chapters'],['sliders','Custom test','Choose questions and scoring settings.','custom']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
+ ${progressPanel(attempts(),prefs().goal||25)}
  ${qs.some(q=>q.demo)?'<p class="footnote">The initial bank includes clearly labelled demo questions. Import your own PYQs to build your collection.</p>':''}`;
 }
 function unique(key,qs=questions()){return [...new Set(qs.map(q=>q[key]).filter(Boolean))].sort();}
@@ -77,7 +83,7 @@ function matching(){
 }
 function bank(custom=false){
  const f=filters;
- return `${heading(custom?'TEST BUILDER':'QUESTION LIBRARY',custom?'Custom test':'Question bank',custom?'Select questions to build your own test.':'Browse and manage your imported questions.',custom?btn('Configure ('+selected.size+')','configure-selected','primary','sliders'):btn('Add question','add','secondary','plus')+btn('Import','import','primary','upload'))}
+ return `${heading(custom?'TEST BUILDER':'QUESTION LIBRARY',custom?'Custom test':'Question bank',custom?'Select questions to build your own test.':'Browse and manage your imported questions.',custom?btn('Smart test','smart','secondary','sliders')+btn('Configure ('+selected.size+')','configure-selected','primary','sliders'):btn('Add question','add','secondary','plus')+btn('Import','import','primary','upload'))}
  <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
  ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}</div>
  <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2>${custom?'<button class="btn secondary" data-action="clear-selection">Clear selection</button>':''}</div><div id="question-list"></div>`;
@@ -89,9 +95,9 @@ function renderList(custom){
  const limit=100;
  el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
  ${custom?`<input class="pick" type="checkbox" data-pick="${q.id}" aria-label="Select question ${i+1}" ${selected.has(q.id)?'checked':''}>`:''}
- <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span></div><h3>${esc(q.prompt)}</h3>
+ <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}</div><h3>${esc(q.prompt)}</h3>
  <small>${esc([q.year,q.shift].filter(Boolean).join(' · '))}</small></div>
- ${custom?'':`<button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button>`}</article>`).join('')}</div>
+ ${custom?'':`<button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark">${q.bookmarked?'★':'☆'}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button>`}</article>`).join('')}</div>
  ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn('Import questions','import','primary','upload'));
 }
 function collections(kind){
@@ -109,6 +115,9 @@ function settings(){
  return `${heading('WORKSPACE','Settings','Manage your account, sync and local data.')}
  <section class="panel settings-panel"><h2>Cloud sync</h2><p>Sync your personal bank and completed attempts to your Supabase account. Sync combines this device’s data with the signed-in account.</p>
  ${u?`<div class="account-line"><strong>${esc(u.email)}</strong><div class="card-actions">${btn(syncBusy?'Syncing…':'Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div>`:`<form id="auth-form" class="stack"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label><div class="card-actions"><button class="btn primary" name="intent" value="signin">Sign in</button><button class="btn secondary" name="intent" value="signup">Create account</button></div></form>`}</section>
+ <section class="panel settings-panel"><h2>Study preferences</h2>
+ <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
+ <label class="field"><span>Question language</span><select name="lang"><option value="en" ${prefs().lang!=='hi'?'selected':''}>English</option><option value="hi" ${prefs().lang==='hi'?'selected':''}>Hindi when available</option></select></label><button class="btn primary">Save preferences</button></form></section>
  <section class="panel settings-panel"><h2>Local workspace</h2><p>Export a backup of your questions and attempts. Removing demo questions leaves your own imports intact.</p><div class="card-actions">${btn('Export backup','export')}${btn('Remove demo questions','remove-demo')} ${btn('Reset local workspace','reset')}</div></section>
  <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. The app shell and local tests work offline after the first visit. Cloud sync requires a connection.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
 }
@@ -116,28 +125,33 @@ function assessment(review=false){
  const a=attempts().find(x=>x.id===activeId);
  if(!a) return empty('Test unavailable','This attempt could not be found.',btn('Go to history','go:history'));
  if(a.status==='completed'&&!review){route='review';return assessment(true);}
- const s=scoreAttempt(a), q=a.questions[a.index];
+ const q=localized(a.questions[a.index],prefs().lang);
  if(review && a.status==='completed'){
-  return `${heading('RESULTS',esc(a.title),'Review your answers and explanations.',btn('Test history','go:history'))}
-  <div class="stats">${[[s.score,'Score'],[s.correct,'Correct'],[s.wrong,'Incorrect'],[s.blank,'Unanswered']].map(([n,l])=>`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
-  <div class="section-head"><h2>Answer review</h2></div><div class="question-list">${a.questions.map((q,i)=>`<article class="review-row"><div class="tags"><span>Question ${i+1}</span><span>${a.answers[i]==null?'Unanswered':a.answers[i]===q.correct?'Correct':'Incorrect'}</span></div><h3>${esc(q.prompt)}</h3><p>Your answer: ${a.answers[i]==null?'—':esc(q.options[a.answers[i]])}</p><p>Correct answer: ${esc(q.options[q.correct])}</p><p class="muted">${esc(q.explanation||'No explanation provided.')}</p></article>`).join('')}</div>`;
+  return `${heading('RESULTS',esc(a.title),'Performance and answer review.',btn('Test history','go:history'))}
+  ${resultPanel(a,attempts())}<div class="section-head"><h2>Answer review</h2>${languageButton()}</div>
+  ${reviewRows(a,prefs().lang,id=>!!questions().find(q=>q.id===id)?.bookmarked)}`;
  }
- if(a.deadline && Date.now()>=a.deadline){finish(a);return '';}
+ if(a.deadline && Date.now()>=a.deadline){advanceClock(a);persist();return assessment(review);}
  return `${heading(a.mode==='exam'?'EXAM MODE':'PRACTICE MODE',esc(a.title),'Question '+(a.index+1)+' of '+a.questions.length,btn('Save & exit','go:history'))}
- <div class="runner"><section class="panel exam-panel"><div class="runner-top"><span class="count">Q ${a.index+1}</span><span class="timer" id="timer">${icon('clock',17)} <b>${a.deadline?timeLeft(a.deadline):'Untimed'}</b></span></div>
+ <div class="runner"><section class="panel exam-panel"><div class="runner-top"><span class="count">Q ${a.index+1}${a.sections?' · '+esc(a.sections[a.sectionIndex].name):''}</span>${languageButton()}<span class="timer" id="timer">${icon('clock',17)} <b>${a.deadline?timeLeft(a.deadline):'Untimed'}</b></span></div>
+ ${prefs().lang==='hi'&&!a.questions[a.index].hi?'<p class="muted">Hindi translation unavailable for this question.</p>':''}
  <h2 class="prompt">${esc(q.prompt)}</h2><div class="options">${q.options.map((o,i)=>`<button class="option ${a.answers[a.index]===i?'chosen':''}" data-action="answer:${i}" aria-pressed="${a.answers[a.index]===i}"><span>${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
  ${a.mode==='practice'&&a.answers[a.index]!=null?`<div class="feedback"><strong>${a.answers[a.index]===q.correct?'Correct':'Incorrect'}</strong><p>Answer: ${esc(q.options[q.correct])}. ${esc(q.explanation)}</p></div>`:''}
- <div class="runner-actions"><button class="btn secondary" data-action="prev" ${a.index===0?'disabled':''}>Previous</button><button class="btn secondary" data-action="clear-answer">Clear</button><button class="btn secondary" data-action="mark">${icon('flag',16)} ${a.marked[a.index]?'Unmark':'Mark'}</button><button class="btn primary" data-action="next" ${a.index===a.questions.length-1?'disabled':''}>Next ${icon('arrow',16)}</button></div></section>
- <aside class="panel palette"><h3>Question palette</h3><p class="muted">${a.answers.filter(x=>x!=null).length} of ${a.questions.length} answered</p><div class="palette-grid">${a.questions.map((_,i)=>`<button class="palette-btn ${i===a.index?'here':''} ${a.answers[i]!=null?'answered':''} ${a.marked[i]?'marked':''}" data-action="jump:${i}">${i+1}</button>`).join('')}</div><div class="legend"><span>● Answered</span><span>● Marked</span></div>${btn('Submit test','submit','primary','check')}</aside></div>`;
+ <div class="runner-actions"><button class="btn secondary" data-action="prev" ${a.index===(a.sections?.[a.sectionIndex]?.start??0)?'disabled':''}>Previous</button><button class="btn secondary" data-action="clear-answer">Clear response</button>
+ <button class="btn secondary" data-action="bookmark:${q.id}">${questions().find(x=>x.id===q.id)?.bookmarked?'★ Bookmarked':'☆ Bookmark'}</button><button class="btn secondary" data-action="${a.marked[a.index]?'unmark':'mark-next'}">${icon('flag',16)} ${a.marked[a.index]?'Unmark':'Mark for review & next'}</button><button class="btn primary" data-action="next" ${a.index===(a.sections?.[a.sectionIndex]?.end??a.questions.length-1)?'disabled':''}>Save &amp; next ${icon('arrow',16)}</button></div></section>
+ <aside class="panel palette"><h3>Question palette</h3><p class="muted">${a.answers.filter(x=>x!=null).length} of ${a.questions.length} answered</p><div class="palette-grid">${a.questions.map((_,i)=>`<button class="palette-btn ${i===a.index?'here':''} ${a.answers[i]!=null?'answered':''}  ${a.marked[i]?'marked':''} ${a.marked[i]&&a.answers[i]!=null?'both':''}" data-action="jump:${i}" ${a.sections&&!(i>=a.sections[a.sectionIndex].start&&i<=a.sections[a.sectionIndex].end)?'disabled':''}>${i+1}</button>`).join('')}</div><div class="legend"><span>● Answered</span><span>● Marked</span><span>● Answered + marked</span></div>${a.sections&&a.sectionIndex<a.sections.length-1?btn('Finish section','section-next','primary','check'):btn('Submit test','submit','primary','check')}
+ ${btn('Full screen','fullscreen')}</aside></div>`;
 }
+function languageButton(){return btn(prefs().lang==='hi'?'हिंदी → English':'English → हिंदी','language');}
 function timeLeft(deadline){
  const n=Math.max(0,Math.ceil((deadline-Date.now())/1000));
  return String(Math.floor(n/3600)).padStart(2,'0')+':'+String(Math.floor(n%3600/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 }
-function finish(a){a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
+function finish(a){flushTiming();a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
 function render(){
+ flushTiming();
  const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
- route=['dashboard','bank','shifts','chapters','custom','history','settings','assessment','review'].includes(path)?path:'dashboard';
+ route=['dashboard','bank','shifts','chapters','custom','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
  activeId=id||null; menu=false;
  let content;
  switch(route){
@@ -146,6 +160,7 @@ function render(){
  case 'shifts':content=collections('shift');break;
  case 'chapters':content=collections('chapter');break;
  case 'history':content=historyPage();break;
+ case 'notebook':content=notebookPanel(notebook(attempts(),questions()),notebookTab);break;
  case 'settings':content=settings();break;
  case 'assessment':content=assessment();break;
  case 'review':content=assessment(true);break;
@@ -153,6 +168,7 @@ function render(){
  }
  shell(content);
  if(route==='bank'||route==='custom') renderList(route==='custom');
+ beginTiming();
 }
 function go(r){closeModal();if(location.hash==='#'+r) render();else location.hash=r;}
 function openModal(title,content){
@@ -166,9 +182,12 @@ function configure(qs,title,mode){
  <p class="muted">${qs.length} questions · ${esc(title)}</p>
  <label class="field"><span>Test name</span><input name="title" value="${esc(title)}" required maxlength="120"></label>
  <label class="field"><span>Mode</span><select name="mode"><option value="practice" ${mode==='practice'?'selected':''}>Practice with explanations</option><option value="exam" ${mode==='exam'?'selected':''}>Timed exam</option></select></label>
- <label class="field"><span>Time limit in minutes (exam mode)</span><input name="minutes" type="number" min="1" max="1440" value="30" required></label>
+ <label class="field"><span>Total time in minutes (when section timer is off)</span><input name="minutes" type="number" min="1" max="1440" value="30" required></label>
  <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="2" required></label>
  <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="0.5" required></label></div>
+ <label class="field"><span>SSC preset</span><select id="preset"><option value="">Custom settings</option><option value="cgl">SSC CGL Tier I · editable</option><option value="chsl">SSC CHSL Tier I · editable</option><option value="gd">SSC GD · editable</option></select></label>
+ <label class="field"><span>Section time limit (optional, minutes per subject)</span><input name="sectionMinutes" type="number" min="0" max="1440" value="0" required></label>
+ <details><summary>Test instructions</summary><p class="muted">Choose one option per question. Save &amp; next moves forward. Mark for review flags a question. Clear response removes your answer. Blank questions carry no penalty. Timed sections lock when their time expires. Check the current exam pattern before using a preset.</p></details>
  <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
  <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
  modal.questions=qs;
@@ -202,7 +221,16 @@ function displayPreview(){
  const el=document.querySelector('#preview');
  el.innerHTML=`<div class="feedback"><strong>${preview.valid.length} valid · ${preview.errors.length} issues</strong>
  ${preview.errors.length?`<ul>${preview.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
- ${preview.valid.length?`<p>First question: ${esc(preview.valid[0].prompt)}</p><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
+ ${preview.valid.length?`<details><summary>Review and edit imported questions</summary>
+ <p class="muted">Edit the first 100 questions here. For larger imports, edit the source file for the remaining questions.</p>
+ <div class="preview-list">${preview.valid.slice(0,100).map((q,i)=>`<div class="preview-row"><details><summary>${i+1}. ${esc(q.prompt)}</summary><div class="stack">
+ <label class="field"><span>Question</span><textarea data-preview-index="${i}" data-preview-key="prompt">${esc(q.prompt)}</textarea></label>
+ ${q.options.map((o,j)=>`<label class="field"><span>Option ${'ABCD'[j]}</span><input data-preview-index="${i}" data-preview-key="option_${j}" value="${esc(o)}"></label>`).join('')}
+ <label class="field"><span>Correct option</span><select data-preview-index="${i}" data-preview-key="correct">${[...'ABCD'].map((l,j)=>`<option value="${j}" ${q.correct===j?'selected':''}>${l}</option>`).join('')}</select></label>
+ <label class="field"><span>Explanation</span><textarea data-preview-index="${i}" data-preview-key="explanation">${esc(q.explanation)}</textarea></label>
+ </div></details><div class="form-grid">
+ ${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input data-preview-index="${i}" data-preview-key="${k}" value="${esc(q[k])}"></label>`).join('')}
+ </div></div>`).join('')}</div></details><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
@@ -211,6 +239,11 @@ function addModal(q=null){
  ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Option ${l}</span><input name="option_${l.toLowerCase()}" value="${esc(q?.options?.[i]||'')}" required></label>`).join('')}
  <label class="field"><span>Correct option</span><select name="correct">${[...'ABCD'].map((l,i)=>`<option ${q?.correct===i?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Explanation</span><textarea name="explanation">${esc(q?.explanation||'')}</textarea></label>
+ <label class="field"><span>Difficulty</span><select name="difficulty"><option value="">Unspecified</option>${['easy','medium','hard'].map(d=>`<option ${q?.difficulty===d?'selected':''}>${d}</option>`).join('')}</select></label>
+ <details><summary>Hindi translation (optional)</summary><div class="stack">
+ <label class="field"><span>Hindi question</span><textarea name="prompt_hi">${esc(q?.hi?.prompt||'')}</textarea></label>
+ ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Hindi option ${l}</span><input name="option_${l.toLowerCase()}_hi" value="${esc(q?.hi?.options?.[i]||'')}"></label>`).join('')}
+ <label class="field"><span>Hindi explanation</span><textarea name="explanation_hi">${esc(q?.hi?.explanation||'')}</textarea></label></div></details>
  <button class="btn primary">Save question</button></form>`);
  if(q)modal.editId=q.id;
 }
@@ -224,7 +257,7 @@ function deleteItem(kind,id){
 }
 function updateAttempt(fn){
  const a=attempts().find(x=>x.id===activeId&&x.status==='active');if(!a)return;
- if(a.deadline&&Date.now()>=a.deadline){finish(a);return;}
+ if(a.deadline&&Date.now()>=a.deadline){expire();if(a.status==='completed')go('review/'+a.id);else render();return;}
  fn(a);a.updated_at=stamp();persist();render();
 }
 let installPrompt=null;
@@ -245,9 +278,36 @@ document.addEventListener('click',async e=>{
  case 'validate':showPreview();break;
  case 'commit-import':
   if(!preview?.valid.length)break;
+  if(preview.valid.some(q=>!q.exam.trim()||!q.subject.trim()||!q.chapter.trim()||!q.prompt.trim()||q.options.some(o=>!o.trim())||new Set(q.options.map(o=>o.toLowerCase())).size!==4)){toast('Each question needs labels, a prompt and four distinct options.');break;}
+  {const seen=new Set(questions().map(signature));for(const q of preview.valid){const k=signature(q);if(seen.has(k)){toast('Duplicate labels or questions in preview. Edit the labels and try again.');return;}seen.add(k);}}
   state.questions.push(...preview.valid);persist();toast('Imported '+preview.valid.length+' questions.');closeModal();go('bank');break;
  case 'group':{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
+ case 'smart':openModal('Smart test generator',smartForm(questions()));break;
+ case 'notebook-tab':notebookTab=args[0];render();break;
+ case 'notebook-practice':{
+  const rows=notebook(attempts(),questions()).filter(r=>notebookTab==='wrong'?r.wrong:notebookTab==='blank'?r.blank:notebookTab==='bookmarked'?r.q.bookmarked:notebookTab==='slow'?r.slow:r.wrong>=2);
+  configure(rows.map(r=>r.q),'Revision · '+notebookTab,'practice');break;
+ }
+ case 'bookmark':{
+  const q=questions().find(x=>x.id===args[0]);if(!q){toast('This question is no longer in the bank.');break;}
+  q.bookmarked=!q.bookmarked;q.updated_at=stamp();persist();render();toast(q.bookmarked?'Bookmarked.':'Bookmark removed.');break;
+ }
+ case 'retry':{
+  const a=attempts().find(x=>x.id===activeId);if(!a)break;
+  const qs=a.questions.filter((q,i)=>args[0]==='full'||(args[0]==='wrong'&&a.answers[i]!=null&&a.answers[i]!==q.correct)||(args[0]==='blank'&&a.answers[i]==null));
+  configure(qs,'Retry · '+a.title,args[0]==='full'?a.mode:'practice');break;
+ }
+ case 'language':setPref('lang',prefs().lang==='hi'?'en':'hi');render();break;
+ case 'section-next':{
+  openModal('Finish this section?',`<p>You cannot return to this section after continuing.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Continue','confirm-section','primary')}</div>`);break;
+ }
+ case 'confirm-section':{
+  const a=attempts().find(x=>x.id===activeId);if(!a)break;flushTiming();const previous=a.sectionIndex;advanceClock(a);
+  if(a.sectionIndex!==previous&&a.status==='active'){persist();closeModal();render();break;}
+  if(a.status==='completed'){finish(a);break;}if(nextSection(a)){persist();closeModal();render();}break;
+ }
+ case 'fullscreen':try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Full screen is unavailable on this device.');}catch{toast('Full screen is unavailable on this device.');}break;
  case 'configure-selected':configure(questions().filter(q=>selected.has(q.id)),'Custom test','exam');break;
  case 'clear-selection':selected.clear();render();break;
  case 'resume':go('assessment/'+args[0]);break;
@@ -257,7 +317,8 @@ document.addEventListener('click',async e=>{
  case 'next':updateAttempt(a=>{a.index=Math.min(a.questions.length-1,a.index+1);});break;
  case 'jump':updateAttempt(a=>{a.index=Number(args[0]);});break;
  case 'clear-answer':updateAttempt(a=>{a.answers[a.index]=null;});break;
- case 'mark':updateAttempt(a=>{a.marked[a.index]=!a.marked[a.index];});break;
+ case 'unmark':updateAttempt(a=>{a.marked[a.index]=false;});break;
+ case 'mark-next':updateAttempt(a=>{a.marked[a.index]=true;const end=a.sections?.[a.sectionIndex]?.end??a.questions.length-1;a.index=Math.min(end,a.index+1);});break;
  case 'submit':{
   const a=attempts().find(x=>x.id===activeId);if(a)openModal('Submit test?',`<p>${scoreAttempt(a).blank} questions are unanswered.</p><div class="card-actions">${btn('Keep working','close')} ${btn('Submit now','finish','primary')}</div>`);break;}
  case 'finish':{const a=attempts().find(x=>x.id===activeId);if(a)finish(a);break;}
@@ -290,11 +351,21 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
  const t=e.target;
+ if(t.dataset.previewKey&&preview?.valid[t.dataset.previewIndex]){
+  const q=preview.valid[t.dataset.previewIndex], k=t.dataset.previewKey;
+  if(k.startsWith('option_'))q.options[Number(k.slice(7))]=t.value.trim();
+  else q[k]=k==='correct'?Number(t.value):t.value.trim();
+  return;
+ }
  if(t.id==='search'){filters.search=t.value;listPage=0;renderList(route==='custom');}
  if(t.id==='import-data'){importText=t.value;preview=null;document.querySelector('#preview').innerHTML='';}
 });
 document.addEventListener('change',async e=>{
  const t=e.target;
+ if(t.id==='preset'){
+  const form=t.closest('form'), presets={cgl:[60,2,0.5,15],chsl:[60,2,0.5,15],gd:[60,2,0.25,15]};
+  const v=presets[t.value];if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';}return;
+ }
  if(['exam','subject','chapter'].includes(t.id)){filters[t.id]=t.value;listPage=0;render();return;}
  if(t.dataset.pick){
   if(t.checked)selected.add(t.dataset.pick);else selected.delete(t.dataset.pick);
@@ -318,19 +389,25 @@ document.addEventListener('change',async e=>{
  }
 });
 document.addEventListener('submit',async e=>{
- const form=e.target;if(!['test-form','add-form','auth-form'].includes(form.id))return;
+ const form=e.target;if(!['test-form','add-form','auth-form','smart-form','prefs-form'].includes(form.id))return;
  e.preventDefault();const fd=new FormData(form);
  try{
+ if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));toast('Preferences saved.');return;}
+ if(form.id==='smart-form'){
+  const rows=notebook(attempts(),questions()), qs=smartSelect(rows,Object.fromEntries(fd));
+  if(!qs.length){toast('No matching questions. Try broader filters.');return;}
+  configure(qs,'Smart practice test','practice');return;
+ }
  if(form.id==='test-form'){
   let qs=[...modal.questions];
   if(fd.has('shuffle'))for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
-  const a=makeAttempt(qs,{title:fd.get('title').trim(),mode:fd.get('mode'),minutes:Number(fd.get('minutes')),positive:Number(fd.get('positive')),negative:Number(fd.get('negative'))});
+  const a=makeAttempt(qs,{title:fd.get('title').trim(),mode:fd.get('mode'),minutes:Number(fd.get('minutes')),positive:Number(fd.get('positive')),negative:Number(fd.get('negative')),sectionMinutes:Number(fd.get('sectionMinutes'))});
   state.attempts.push(a);persist();selected.clear();go('assessment/'+a.id);
  }else if(form.id==='add-form'){
   const editId=modal?.editId;
   const r=validateImport(JSON.stringify([Object.fromEntries(fd)]),'json',questions().filter(q=>q.id!==editId));
   if(!r.valid.length)throw Error(r.errors[0]);
-  if(editId){const i=state.questions.findIndex(q=>q.id===editId);state.questions[i]={...r.valid[0],id:editId};}else state.questions.push(r.valid[0]);persist();closeModal();go('bank');toast('Question saved.');
+  if(editId){const i=state.questions.findIndex(q=>q.id===editId);state.questions[i]={...r.valid[0],id:editId,bookmarked:!!state.questions[i].bookmarked};}else state.questions.push(r.valid[0]);persist();closeModal();go('bank');toast('Question saved.');
  }else{
   const submitter=e.submitter; if(submitter)submitter.disabled=true;
   try{
@@ -349,21 +426,44 @@ document.addEventListener('keydown',e=>{
   else if(!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus();}
  }
 });
+function flushTiming(){
+ if(!timing)return;
+ const t=timing;timing=null;
+ const a=state.attempts.find(x=>x.id===t.id);
+ if(!a)return;
+ const delta=Math.max(0,Math.min(Date.now(),t.until||Infinity)-t.at);
+ if(delta){a.times||=Array(a.questions.length).fill(0);a.times[t.index]=(a.times[t.index]||0)+delta;a.updated_at=stamp();persist();}
+}
+function beginTiming(){
+ const a=state.attempts.find(x=>x.id===activeId&&x.status==='active');
+ if(route==='assessment'&&a&&!document.hidden){timing={id:a.id,index:a.index,at:Date.now(),until:a.deadline};lastCheckpoint=Date.now();}
+}
 function expire(){
- let changed=false;
- for(const a of active())if(a.deadline&&Date.now()>=a.deadline){a.status='completed';a.completed=a.deadline;a.updated_at=stamp();changed=true;}
+ const due=active().some(a=>a.deadline&&Date.now()>=a.deadline);
+ if(!due)return false;
+ flushTiming();let changed=false;
+ for(const a of active())if(advanceClock(a))changed=true;
  if(changed)persist();return changed;
 }
 window.addEventListener('hashchange',()=>{closeModal();listPage=0;expire();render();window.scrollTo(0,0);});
 setInterval(()=>{
  if(expire()){
-  if(route==='assessment'&&attempts().find(a=>a.id===activeId)?.status==='completed'){closeModal();go('review/'+activeId);}else if(route==='history'||route==='dashboard')render();
+  const a=attempts().find(x=>x.id===activeId);
+  if(route==='assessment'&&a?.status==='completed'){closeModal();go('review/'+activeId);}
+  else if(route==='assessment'||route==='history'||route==='dashboard'){closeModal();render();}
  }
+ if(timing&&Date.now()-lastCheckpoint>=5000){flushTiming();beginTiming();}
  if(route==='assessment'){
   const a=attempts().find(x=>x.id===activeId), t=document.querySelector('#timer b');
   if(a?.deadline&&t)t.textContent=timeLeft(a.deadline);
  }
 },1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&expire()){if(route==='assessment'&&attempts().find(a=>a.id===activeId)?.status==='completed')go('review/'+activeId);else render();}});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){flushTiming();return;}
+ if(expire()){
+  if(route==='assessment'&&attempts().find(a=>a.id===activeId)?.status==='completed')go('review/'+activeId);else render();
+ }else beginTiming();
+});
+window.addEventListener('pagehide',flushTiming);
 expire();render();
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));

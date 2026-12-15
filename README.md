@@ -89,3 +89,19 @@ PDF.js loads only when a PDF is imported. Its files are cached after use when av
 ## Verification
 
 Run `npm test` and `node --check src/app.js`. The database migration and RLS policies were checked on the configured Supabase project. Real account sign-in and cross-device sync require a user account and a deployed browser session for end-to-end verification.
+
+## Personal study tools
+
+- **Results** show marks, accuracy, attempted and skipped counts, penalties, time on questions, subject/chapter breakdowns, slow questions and answer explanations. Retrying the same question set also shows the previous score.
+- **Mistake notebook** collects incorrect, skipped, bookmarked, slow and repeatedly missed questions. Start a practice session from any list.
+- **Smart test** under Custom test samples questions by exam, year, shift, subject, chapter, difficulty and previous answers.
+- **Exam mode** supports Save & next, review flags, clear response, a question palette, fullscreen and optional subject timers. Section timers lock completed sections and continue against wall time while the app is closed.
+- **Study progress** shows daily goals, streaks, recent accuracy and weak chapters. Set the goal in Settings.
+- **English/Hindi** switches question text when a Hindi translation exists. Questions without a translation remain in English. Enter translations when editing a question or include them in imports.
+- **Import review** lets you correct question text, options, answers and labels for the first 100 valid imported questions.
+
+Optional CSV columns are `difficulty` (easy, medium or hard), `prompt_hi`, `option_a_hi` through `option_d_hi`, and `explanation_hi`. JSON accepts `difficulty` and `hi: { "prompt": "...", "options": ["...", "...", "...", "..."], "explanation": "..." }`.
+
+SSC presets are editable study defaults. Check the current notification for the exam pattern before using them. Section limits apply per subject in the order those subjects first appear in the selected questions. With section timing enabled, the total duration is the sum of the section limits.
+
+Question timing measures time with the test visible. Older attempts have no timing data. Daily totals count answered questions in completed attempts on the completion date, including reattempts. Study preferences stay on this device. Questions, bookmarks and completed attempts use the existing manual cloud sync.

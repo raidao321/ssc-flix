@@ -50,7 +50,14 @@ export function validateImport(text, format, existing=[]) {
     const correct=/^[A-D]$/.test(raw)?'ABCD'.indexOf(raw):/^[1-4]$/.test(raw)?Number(raw)-1:typeof r.correct==='number' && r.correct>=0 && r.correct<=3 && Number.isInteger(r.correct)?r.correct:-1;
     // JSON numbers use zero-based indexes, CSV numbers use 1–4.
     const answer=format==='json' && typeof r.correct==='number' && Number.isInteger(r.correct)?r.correct:correct;
-    const q={exam:clean(r.exam),year:clean(r.year),shift:clean(r.shift),subject:clean(r.subject),chapter:clean(r.chapter),prompt:clean(r.prompt??r.question),options,correct:answer,explanation:clean(r.explanation)};
+    const hiOptions=Array.isArray(r.hi?.options)?r.hi.options.map(clean):['option_a_hi','option_b_hi','option_c_hi','option_d_hi'].map(k=>clean(r[k]));
+    const hiPrompt=clean(r.hi?.prompt??r.prompt_hi), hiExplanation=clean(r.hi?.explanation??r.explanation_hi);
+    const difficulty=clean(r.difficulty).toLowerCase();
+    if((hiPrompt||hiOptions.some(Boolean))&&(!hiPrompt||hiOptions.length!==4||hiOptions.some(x=>!x))){
+      errors.push('Row '+(i+1)+': Hindi requires a prompt and four options.');return;
+    }
+    const q={exam:clean(r.exam),year:clean(r.year),shift:clean(r.shift),subject:clean(r.subject),chapter:clean(r.chapter),prompt:clean(r.prompt??r.question),options,correct:answer,explanation:clean(r.explanation),difficulty:['easy','medium','hard'].includes(difficulty)?difficulty:'',
+      ...(hiPrompt?{hi:{prompt:hiPrompt,options:hiOptions,explanation:hiExplanation}}:{})};
     if(!q.exam||!q.subject||!q.chapter||!q.prompt||options.length!==4||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size!==4||answer<0||answer>3){
       errors.push('Row '+(i+1)+': exam, subject, chapter, question, four distinct options and a valid answer are required.');return;
     }
@@ -85,9 +92,20 @@ export function scoreAttempt(attempt) {
 export function makeAttempt(questions, settings) {
   if(!questions.length) throw Error('Choose at least one question.');
   const now=Date.now();
+  let ordered=[...questions],sections=null;
+  if(settings.sectionMinutes>0 && settings.mode==='exam'){
+    const groups=new Map();
+    for(const q of ordered){const key=q.subject||'Section';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q);}
+    ordered=[];sections=[];
+    for(const [name,items] of groups){
+      const start=ordered.length;ordered.push(...items);
+      sections.push({name,start,end:ordered.length-1,minutes:settings.sectionMinutes});
+    }
+  }
   return {id:uid(),title:settings.title,mode:settings.mode,positive:settings.positive,negative:settings.negative,
-    questions:structuredClone(questions),answers:Array(questions.length).fill(null),marked:Array(questions.length).fill(false),
-    index:0,started:now,deadline:settings.mode==='exam'?now+settings.minutes*60000:null,status:'active',updated_at:stamp()};
+    questions:structuredClone(ordered),answers:Array(ordered.length).fill(null),marked:Array(ordered.length).fill(false),
+    times:Array(ordered.length).fill(0),...(sections?{sections,sectionIndex:0}:{}),
+    index:0,started:now,deadline:settings.mode==='exam'?now+(sections?settings.sectionMinutes:settings.minutes)*60000:null,status:'active',updated_at:stamp()};
 }
 
 export function demoQuestions() {
