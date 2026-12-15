@@ -13,6 +13,10 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 
 The initial questions are original examples labelled **Demo**. Remove them in Settings after importing your own PYQs.
 
+## Question Management
+
+Open **Question Management** in the sidebar to add or import questions, review suggested labels, edit or delete individual questions, and export questions for the selected target exam. Select multiple questions to update their paper or chapter labels or delete them together. Changes feed future PYQ, sectional, chapter and custom tests automatically. Completed results keep their original snapshots.
+
 ## Target exam
 
 The Target exam selector is available in the header on every page. Select SSC GD, CGL, CHSL or another imported exam to scope the dashboard, PYQs, chapter tests, question bank, custom tests, history, notebook and statistics. All exams restores the combined view. The selection is saved on this device. Mixed-exam attempts appear in the All exams view only. Switching exams during a test preserves the attempt and returns to the dashboard.
