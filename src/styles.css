@@ -260,3 +260,16 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
  .pyq-card{padding:17px;gap:8px}.pyq-card h2{font-size:18px}.pyq-meta,.pyq-stats{font-size:14px}
  .pyq-tabs a{padding:8px 11px}
 }
+
+/* Keep the target exam available throughout navigation. */
+.topbar{position:sticky;top:0;z-index:4}
+.target-exam{flex-shrink:0}
+.topbar .account{margin-left:auto}
+@media(max-width:760px){
+ .topbar .breadcrumb{display:none}
+ .topbar .target-exam{min-width:0;flex-shrink:1}
+ .topbar .target-exam select{min-width:0;max-width:145px}
+ .topbar .account{flex-shrink:0;padding:0}
+}
+
+@media(max-width:1100px){.topbar .breadcrumb{display:none}}
