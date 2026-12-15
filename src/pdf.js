@@ -21,16 +21,46 @@ export async function extractPDF(file) {
     return pages.join('\n');
   }finally{await doc.destroy();}
 }
-// Accept numbered blocks with A–D options and an inline Answer: A line.
-// Unrecognized blocks are retained as validation errors for manual review.
+// Numbered questions can have inline answers or a trailing numbered answer key.
 export function parseQuestionText(text,metadata){
-  const blocks=text.trim().split(/\n(?=\s*\d+[.)]\s+)/).filter(Boolean);
-  const rows=[], errors=[];
-  for(let i=0;i<blocks.length;i++){
-    const b=blocks[i].trim();
-    const match=b.match(/^\s*\d+[.)]\s+([\s\S]*?)\n\s*A[.)]\s*([\s\S]*?)\n\s*B[.)]\s*([\s\S]*?)\n\s*C[.)]\s*([\s\S]*?)\n\s*D[.)]\s*([\s\S]*?)\n\s*(?:Answer|Ans)\s*[:.-]\s*([A-D])\b(?:\s*\n\s*Explanation\s*[:.-]\s*([\s\S]*))?\s*$/i);
-    if(!match){errors.push('Block '+(i+1)+': expected a numbered question, A–D on separate lines, and Answer: A.');continue;}
-    rows.push({...metadata,prompt:match[1].trim(),options:match.slice(2,6).map(s=>s.trim()),correct:match[6].toUpperCase(),explanation:match[7]?.trim()||''});
+ const source=String(text||'').replace(/\r\n?/g,'\n');
+ const keyHeading=/^[ \t]*(?:answer\s*key|answers)[ \t]*[:\-]?[ \t]*$/im;
+ const split=source.search(keyHeading);
+ const body=split<0?source:source.slice(0,split);
+ const keyText=split<0?'':source.slice(split).replace(keyHeading,'');
+ const keys=new Map(), conflicting=new Set();
+ for(const m of keyText.matchAll(/(?:^|\s)(\d+)[.)\-:]\s*\(?([A-D])\)?(?=\s|$)/gi)){
+  const number=Number(m[1]),answer=m[2].toUpperCase();
+  if(keys.has(number)&&keys.get(number)!==answer)conflicting.add(number);
+  keys.set(number,answer);
+ }
+ const starts=[...body.matchAll(/^[ \t]*(?:Q\.?[ \t]*)?(\d+)[.)][ \t]+/gim)];
+ const counts=new Map();for(const m of starts)counts.set(Number(m[1]),(counts.get(Number(m[1]))||0)+1);
+ const rows=[],errors=[];
+ if(!starts.length&&body.trim())errors.push('No numbered questions found.');
+ for(let i=0;i<starts.length;i++){
+  const m=starts[i],number=Number(m[1]),block=body.slice(m.index+m[0].length,starts[i+1]?.index??body.length).trim();
+  const optionLine=/^[ \t]*(?:\(([A-D])\)|([A-D])[.)])[ \t]+/gim;
+  const options=[...block.matchAll(optionLine)];
+  if(options.length!==4||options.some((o,j)=>(o[1]||o[2]).toUpperCase()!=='ABCD'[j])){
+   errors.push('Question '+number+': expected four separate A–D options.');continue;
   }
-  return {rows,errors};
+  let tail=block.slice(options[3].index+options[3][0].length);
+  const inline=tail.match(/\n\s*(?:Correct\s+)?(?:Answer|Ans)\s*[:.\-]\s*(?:Option\s*)?\(?([A-D])\)?\b/i);
+  const answer=inline?.[1].toUpperCase()||(!conflicting.has(number)&&counts.get(number)===1?keys.get(number):null);
+  if(!answer){errors.push('Question '+number+': missing or ambiguous answer key.');continue;}
+  let explanation='';
+  if(inline){
+   const rest=tail.slice(inline.index+inline[0].length);
+   explanation=rest.match(/\s*\n\s*Explanation\s*[:.\-]\s*([\s\S]*)/i)?.[1].trim()||'';
+   tail=tail.slice(0,inline.index);
+  }else{
+   // Remove a standalone section heading before the next numbered question.
+   tail=tail.replace(/\n\s*(?:General Awareness|General Intelligence(?: and Reasoning)?|Quantitative Aptitude|Elementary Mathematics|English(?: Language(?: and Comprehension)?)?)\s*$/i,'');
+  }
+  const values=options.map((o,j)=>j===3?tail.trim():block.slice(o.index+o[0].length,options[j+1].index).trim());
+  if(values.some(v=>!v)){errors.push('Question '+number+': an option is empty.');continue;}
+  rows.push({...metadata,prompt:block.slice(0,options[0].index).trim(),options:values,correct:answer,explanation});
+ }
+ return {rows,errors};
 }

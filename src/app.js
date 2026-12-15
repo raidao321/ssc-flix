@@ -10,7 +10,7 @@ function load(){
   try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
   return {questions:demoQuestions(),attempts:[],name:'My workspace'};
 }
-let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
+let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0, previewPage=0;
 let pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''}, sectionScope='paper';
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 function applyTheme(){
@@ -103,7 +103,7 @@ function renderList(custom){
  const limit=100;
  el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
  ${custom?`<input class="pick" type="checkbox" data-pick="${q.id}" aria-label="Select question ${i+1}" ${selected.has(q.id)?'checked':''}>`:''}
- <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}</div><h3>${esc(q.prompt)}</h3>
+ <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${esc(q.prompt)}</h3>
  <small>${esc([q.year,q.shift].filter(Boolean).join(' · '))}</small></div>
  ${custom?'':`<button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark">${q.bookmarked?'★':'☆'}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button>`}</article>`).join('')}</div>
  ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn('Import questions','import','primary','upload'));
@@ -237,6 +237,7 @@ function timeLeft(deadline){
 function finish(a){flushTiming();a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
 function render(){
  flushTiming();
+ const available=new Set(questions().map(q=>q.id));for(const id of selected)if(!available.has(id))selected.delete(id);
  const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
  if(['full','sectional','shifts'].includes(path)){
   location.hash=path==='sectional'?'pyqs/sectional':'pyqs';
@@ -285,22 +286,24 @@ function configure(qs,title,mode,defaults={}){
  modal.questions=qs;
 }
 function importModal(){
- importText='';importFormat='csv';preview=null;
+ importText='';importFormat='csv';preview=null;previewPage=0;
  openModal('Import questions',`<div class="stack">
- <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers. Review the extracted text before importing.</p>
+ <p class="muted">Upload one complete paper to populate PYQs, chapter tests, sectionals and the custom question picker. Missing subject and chapter labels receive local suggestions for review.</p>
+ <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers or a numbered Answer Key. Review the extracted text before importing.</p>
  <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
  <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
- <div id="text-metadata" class="form-grid" hidden>
+ <div id="text-metadata" hidden><p class="muted">Enter the paper details. Leave subject and chapter blank for mixed papers to suggest labels per question.</p><div class="form-grid">
  ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input id="meta-${k}" placeholder="${l}"></label>`).join('')}
- </div>
+ </div></div>
  <label class="field"><span>Question data</span><textarea id="import-data" rows="7" placeholder="Paste CSV or JSON here"></textarea></label>
  <button class="btn secondary" data-action="template">Download CSV template</button>
  <button class="btn secondary" data-action="validate">Validate preview</button><div id="preview"></div></div>`);
 }
 function showPreview(){
+ previewPage=0;
  if(importFormat==='text'){
   const meta=Object.fromEntries(['exam','year','tier','date','shift','subject','chapter'].map(k=>[k,document.querySelector('#meta-'+k).value.trim()]));
-  if(!meta.exam||!meta.subject||!meta.chapter){toast('Enter exam, subject and chapter for text imports.');return;}
+  if(!meta.exam){toast('Enter the exam name for text imports.');return;}
   import('./pdf.js').then(({parseQuestionText})=>{
    const parsed=parseQuestionText(importText,meta);
    preview=validateImport(JSON.stringify(parsed.rows),'json',questions());preview.errors.unshift(...parsed.errors);displayPreview();
@@ -311,18 +314,21 @@ function showPreview(){
 }
 function displayPreview(){
  const el=document.querySelector('#preview');
+ const pageSize=25, start=previewPage*pageSize, pages=Math.ceil(preview.valid.length/pageSize);
+ const reviewCount=preview.valid.filter(q=>q.classificationReview).length;
  el.innerHTML=`<div class="feedback"><strong>${preview.valid.length} valid · ${preview.errors.length} issues</strong>
  ${preview.errors.length?`<ul>${preview.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
- ${preview.valid.length?`<details><summary>Review and edit imported questions</summary>
- <p class="muted">Edit the first 100 questions here. For larger imports, edit the source file for the remaining questions.</p>
- <div class="preview-list">${preview.valid.slice(0,100).map((q,i)=>`<div class="preview-row"><details><summary>${i+1}. ${esc(q.prompt)}</summary><div class="stack">
+ ${preview.valid.length?`<details open><summary>Review and edit imported questions</summary>
+ <p class="muted">${reviewCount} questions have suggested or missing labels. Check the subject and chapter, then mark verified. Unclassified questions remain available in the question bank.</p>
+ <div class="preview-list">${preview.valid.slice(start,start+pageSize).map((q,offset)=>{const i=start+offset;return `<div class="preview-row"><details><summary>${i+1}. ${esc(q.prompt)}</summary><div class="stack">
  <label class="field"><span>Question</span><textarea data-preview-index="${i}" data-preview-key="prompt">${esc(q.prompt)}</textarea></label>
  ${q.options.map((o,j)=>`<label class="field"><span>Option ${'ABCD'[j]}</span><input data-preview-index="${i}" data-preview-key="option_${j}" value="${esc(o)}"></label>`).join('')}
  <label class="field"><span>Correct option</span><select data-preview-index="${i}" data-preview-key="correct">${[...'ABCD'].map((l,j)=>`<option value="${j}" ${q.correct===j?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Explanation</span><textarea data-preview-index="${i}" data-preview-key="explanation">${esc(q.explanation)}</textarea></label>
  </div></details><div class="form-grid">
  ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input data-preview-index="${i}" data-preview-key="${k}" value="${esc(q[k])}"></label>`).join('')}
- </div></div>`).join('')}</div></details><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
+ </div><label class="check-line"><input type="checkbox" data-preview-index="${i}" data-preview-key="verified" ${!q.classificationReview?'checked':''}> Labels verified</label></div>`;}).join('')}</div>
+ ${pages>1?`<div class="pagination"><button class="btn secondary" data-action="preview-page:-1" ${previewPage===0?'disabled':''}>Previous</button><span>Page ${previewPage+1} of ${pages}</span><button class="btn secondary" data-action="preview-page:1" ${previewPage+1>=pages?'disabled':''}>Next</button></div>`:''}</details><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
@@ -368,6 +374,7 @@ document.addEventListener('click',async e=>{
  case 'add':addModal();break;
  case 'template':download('testbank-import-template.csv','exam,year,tier,date,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation\nSSC CGL,2025,Tier-I,2025-09-01,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.\n','text/csv');break;
  case 'validate':showPreview();break;
+ case 'preview-page':if(preview){previewPage=Math.max(0,Math.min(Math.ceil(preview.valid.length/25)-1,previewPage+Number(args[0])));displayPreview();}break;
  case 'commit-import':
   if(!preview?.valid.length)break;
   if(preview.valid.some(q=>!q.exam.trim()||!q.subject.trim()||!q.chapter.trim()||!q.prompt.trim()||q.options.some(o=>!o.trim())||new Set(q.options.map(o=>o.toLowerCase())).size!==4)){toast('Each question needs labels, a prompt and four distinct options.');break;}
@@ -452,6 +459,7 @@ document.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.previewKey&&preview?.valid[t.dataset.previewIndex]){
   const q=preview.valid[t.dataset.previewIndex], k=t.dataset.previewKey;
+  if(k==='verified'){q.classificationReview=!t.checked;return;}
   if(k.startsWith('option_'))q.options[Number(k.slice(7))]=t.value.trim();
   else q[k]=k==='correct'?Number(t.value):t.value.trim();
   return;

@@ -1,5 +1,5 @@
-const CACHE='testbank-shell-v4';
-const FILES=['./','./index.html','./src/app.js','./src/core.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js','./src/pdf.js','./src/cloud.js','./src/config.js','./src/styles.css','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='testbank-shell-v5';
+const FILES=['./','./index.html','./src/app.js','./src/core.js','./src/classify.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js','./src/pdf.js','./src/cloud.js','./src/config.js','./src/styles.css','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('testbank-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{

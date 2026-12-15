@@ -4,7 +4,7 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 
 ## Features
 
-- Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection.
+- Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection. Numbered PDFs support inline answers or a trailing numbered Answer Key.
 - Browse full and sectional PYQs together, with exam, year, tier and date/shift filters. Chapter tests remain available separately.
 - Practice with immediate explanations or take a timed exam with configurable marks and penalties.
 - Select individual questions for custom tests, shuffle questions, mark for review and resume saved attempts.
@@ -12,6 +12,12 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 - Responsive desktop and phone layouts, dark, light and system themes, installable PWA and offline app shell.
 
 The initial questions are original examples labelled **Demo**. Remove them in Settings after importing your own PYQs.
+
+## One paper, linked tests
+
+Import a shift once. Each question is stored once with a stable ID. PYQs groups it by exam, year, tier, date and shift, Sectional groups by subject, Chapter tests groups by chapter, and Custom test selects from the same bank. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
+
+For a mixed PDF, enter the exam and paper details and leave subject and chapter blank. The importer suggests labels using local keyword rules. Review the suggestions and correct them in the paginated preview. Unrecognized questions are labelled Unclassified until edited. PDF layout and answer keys must be readable as text. Scanned PDFs need OCR beforehand. Cloud changes use **Settings → Sync now** across devices.
 
 ## Run locally
 
@@ -102,7 +108,7 @@ Run `npm test` and `node --check src/app.js`. The database migration and RLS pol
 - **Exam mode** supports Save & next, review flags, clear response, a question palette, fullscreen and optional subject timers. Section timers lock completed sections and continue against wall time while the app is closed.
 - **Study progress** shows daily goals, streaks, recent accuracy and weak chapters. Set the goal in Settings.
 - **English/Hindi** switches question text when a Hindi translation exists. Questions without a translation remain in English. Enter translations when editing a question or include them in imports.
-- **Import review** lets you correct question text, options, answers and labels for the first 100 valid imported questions.
+- **Import review** lets you correct question text, options, answers and labels for all valid imported questions using pagination.
 
 Optional CSV columns are `difficulty` (easy, medium or hard), `prompt_hi`, `option_a_hi` through `option_d_hi`, and `explanation_hi`. JSON accepts `difficulty` and `hi: { "prompt": "...", "options": ["...", "...", "...", "..."], "explanation": "..." }`.
 
