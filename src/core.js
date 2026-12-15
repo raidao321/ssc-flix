@@ -1,7 +1,7 @@
 export const uid = () => crypto.randomUUID();
 export const stamp = () => new Date().toISOString();
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const signature = q => JSON.stringify([q.exam,q.year,q.shift,q.subject,q.chapter,q.prompt,q.options].map(v => typeof v === 'string' ? v.trim().toLowerCase().replace(/\s+/g,' ') : Array.isArray(v) ? v.map(s=>String(s).trim().toLowerCase().replace(/\s+/g,' ')) : v));
+export const signature = q => JSON.stringify([q.exam,q.year,q.tier||'',q.date||'',q.shift,q.subject,q.chapter,q.prompt,q.options].map(v => typeof v === 'string' ? v.trim().toLowerCase().replace(/\s+/g,' ') : Array.isArray(v) ? v.map(s=>String(s).trim().toLowerCase().replace(/\s+/g,' ')) : v));
 
 export function parseCSV(text) {
   text = text.replace(/^\uFEFF/,'');
@@ -56,7 +56,7 @@ export function validateImport(text, format, existing=[]) {
     if((hiPrompt||hiOptions.some(Boolean))&&(!hiPrompt||hiOptions.length!==4||hiOptions.some(x=>!x))){
       errors.push('Row '+(i+1)+': Hindi requires a prompt and four options.');return;
     }
-    const q={exam:clean(r.exam),year:clean(r.year),shift:clean(r.shift),subject:clean(r.subject),chapter:clean(r.chapter),prompt:clean(r.prompt??r.question),options,correct:answer,explanation:clean(r.explanation),difficulty:['easy','medium','hard'].includes(difficulty)?difficulty:'',
+    const q={exam:clean(r.exam),year:clean(r.year),tier:clean(r.tier??r.paper),date:clean(r.date),shift:clean(r.shift),subject:clean(r.subject),chapter:clean(r.chapter),prompt:clean(r.prompt??r.question),options,correct:answer,explanation:clean(r.explanation),difficulty:['easy','medium','hard'].includes(difficulty)?difficulty:'',
       ...(hiPrompt?{hi:{prompt:hiPrompt,options:hiOptions,explanation:hiExplanation}}:{})};
     if(!q.exam||!q.subject||!q.chapter||!q.prompt||options.length!==4||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size!==4||answer<0||answer>3){
       errors.push('Row '+(i+1)+': exam, subject, chapter, question, four distinct options and a valid answer are required.');return;

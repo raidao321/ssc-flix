@@ -14,9 +14,9 @@ test('local app renders and completes a practice session',async()=>{
  try{
   await import('../src/app.js');
   assert.match(element('#app').innerHTML,/Overview/);
-  location.hash='#full';win.hashchange();assert.match(element('#app').innerHTML,/Build full test/);
-  location.hash='#sectional';win.hashchange();assert.match(element('#app').innerHTML,/By shift and subject/);
-  location.hash='#shifts';win.hashchange();assert.match(element('#app').innerHTML,/Shift-wise tests/);
+  location.hash='#full';win.hashchange();assert.match(element('#app').innerHTML,/Full PYQ/);assert.match(element('#app').innerHTML,/pyq-year/);
+  location.hash='#sectional';win.hashchange();assert.match(element('#app').innerHTML,/pyq-subject/);assert.match(element('#app').innerHTML,/Sectional/);
+  location.hash='#shifts';win.hashchange();assert.match(element('#app').innerHTML,/PYQ tests/);
   const click=async action=>handlers.click({target:{closest:()=>({dataset:{action}})}});
   await click('group:shift:0:practice');assert.match(element('#overlay').innerHTML,/Test settings/);
   const NativeFormData=globalThis.FormData;

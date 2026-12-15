@@ -74,3 +74,12 @@ A personal SSC preparation workspace that turns structured PYQs into reusable sh
 - Dedicated Sectional tests catalogue for pooled subjects and shift-specific sections.
 - Exam filters, editable timing defaults and practice/exam launch options.
 - Automated grouping and sampling tests.
+
+## Phase 9 · Unified PYQ catalogue — implemented
+
+- Combine full papers, shift-wise papers and sectional tests under PYQs.
+- Filter by target exam, year, tier and date/shift.
+- Browse sections by paper or pool a subject across the filtered papers.
+- Retain timed and practice launches, result review and reattempts.
+- Accept optional tier and ISO date fields on import and in the question editor.
+- Provide dark, light and system appearance preferences and update the offline cache.

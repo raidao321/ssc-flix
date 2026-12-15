@@ -1,6 +1,7 @@
 import {uid,stamp,escapeHTML as esc,signature,validateImport,groupQuestions,scoreAttempt,makeAttempt,demoQuestions} from './core.js';
 import * as cloud from './cloud.js';
-import {fullPapers,sectionalPapers,buildFullTest} from './catalog.js';
+import {buildFullTest} from './catalog.js';
+import {pyqGroups,filterPyqs,dateShiftKey,dateShiftLabel,paperTitle,matchingAttempt} from './pyq.js';
 import {summary,notebook,localized,nextSection,advanceClock,smartSelect} from './insights.js';
 import {progressPanel,resultPanel,reviewRows,notebookPanel,smartForm} from './study-ui.js';
 
@@ -9,8 +10,14 @@ function load(){
   try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
   return {questions:demoQuestions(),attempts:[],name:'My workspace'};
 }
-let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0, sectionView='subject', catalogExam={full:'',sectional:''};
+let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
+let pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''}, sectionScope='paper';
 const prefs=()=>state.prefs||{lang:'en',goal:25};
+function applyTheme(){
+ const theme=prefs().theme||'dark';
+ const resolved=theme==='system'?(typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme;
+ if(document.documentElement)document.documentElement.dataset.theme=resolved;
+}
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let state=load(), route='', menu=false, modal=null, selected=new Set(), filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
@@ -34,7 +41,7 @@ const icons={
  flag:'<path d="M5 21V4m0 0c5-4 8 4 15 0v10c-7 4-10-4-15 0"/>'
 };
 const icon=(name,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
-const nav=[['dashboard','grid','Overview'],['bank','bank','Question bank'],['full','layers','Full tests'],['sectional','chapter','Sectional tests'],['shifts','layers','Shift-wise tests'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['notebook','chapter','Mistake notebook'],['settings','settings','Settings']];
+const nav=[['dashboard','grid','Overview'],['bank','bank','Question bank'],['pyqs','layers','PYQs'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['notebook','chapter','Mistake notebook'],['settings','settings','Settings']];
 const questions=()=>state.questions.filter(q=>!q.deleted);
 const attempts=()=>state.attempts.filter(a=>!a.deleted);
 const active=()=>attempts().filter(a=>a.status==='active');
@@ -49,17 +56,17 @@ function shell(content){
  app.innerHTML=`<div class="layout">
  <aside class="sidebar ${menu?'open':''}">
  <a class="brand" href="#dashboard"><span class="brand-mark">T<span>.</span></span><span>Testbank<small>SSC workspace</small></span></a>
- <div class="nav-label">WORKSPACE</div><nav>${nav.map(([id,ic,label],i)=>`${i===7?'<div class="nav-label second">ACTIVITY</div>':''}<a href="#${id}" class="nav-item ${route===id?'current':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>
+ <div class="nav-label">WORKSPACE</div><nav>${nav.map(([id,ic,label],i)=>`${i===5?'<div class="nav-label second">ACTIVITY</div>':''}<a href="#${id}" class="nav-item ${route===id?'current':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>
  <div class="side-bottom"><span class="status-dot"></span><div>Personal workspace<small>Saved on this device</small></div></div>
  </aside>
  ${menu?'<button class="scrim" data-action="menu" aria-label="Close navigation"></button>':''}
- <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><span class="breadcrumb">Workspace <span>/</span> <strong>${esc(title)}</strong></span>
+ <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button>${route==='pyqs'?`<div class="target-exam"><label for="target-exam">Target exam</label><select id="target-exam"><option value="">All exams</option>${unique('exam').map(x=>`<option value="${esc(x)}" ${x===pyqFilters.exam?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`:'<span class="breadcrumb">Workspace <span>/</span> <strong>'+esc(title)+'</strong></span>'}
  <button class="account" data-action="account"><span class="avatar">${user?esc((user.email||'U')[0].toUpperCase()):'W'}</span><span>${user?'Account':'Local workspace'}</span></button></header>
  <main id="main">${content}</main></div></div>`;
 }
 function dashboard(){
  const qs=questions(), done=attempts().filter(a=>a.status==='completed'), last=active()[0];
- const shifts=groupQuestions(qs,'shift').length, chapters=groupQuestions(qs,'chapter').length;
+ const shifts=pyqGroups(qs,'full').length, chapters=groupQuestions(qs,'chapter').length;
  const total=done.reduce((n,a)=>{const s=scoreAttempt(a);return {correct:n.correct+s.correct,answered:n.answered+s.correct+s.wrong};},{correct:0,answered:0});
  const avg=total.answered?Math.round(100*total.correct/total.answered):null;
  return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.',btn('Import questions','import','primary','upload'))}
@@ -69,9 +76,9 @@ function dashboard(){
  ${last?btn('Resume test','resume:'+last.id,'light','play'):btn('Create custom test','go:custom','light','arrow')}</div>
  <div class="hero-art" aria-hidden="true"><div class="art-sheet back"></div><div class="art-sheet front"><i></i><i></i><i></i><i></i></div><div class="art-badge">${icon('check',24)}</div></div></section>
  <div class="section-head"><h2>Workspace at a glance</h2></div>
- <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'Shift tests'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
+ <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'PYQ papers'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
  <div class="section-head"><h2>Test collections</h2></div>
- <div class="collection-grid">${[['layers','Full tests','Take an imported paper or build a mixed test.','full'],['chapter','Sectional tests','Practice a subject or a shift’s subject section.','sectional'],['layers','Shift-wise tests','Explore questions grouped by exam and shift.','shifts'],['chapter','Chapter tests','Practice one topic at a time.','chapters'],['sliders','Custom test','Choose questions and scoring settings.','custom']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
+ <div class="collection-grid">${[['layers','PYQ tests','Browse full papers and shift-wise sections.','pyqs'],['chapter','Chapter tests','Practice one topic at a time.','chapters'],['sliders','Custom test','Choose questions and scoring settings.','custom']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
  ${progressPanel(attempts(),prefs().goal||25)}
  ${qs.some(q=>q.demo)?'<p class="footnote">The initial bank includes clearly labelled demo questions. Import your own PYQs to build your collection.</p>':''}`;
 }
@@ -106,25 +113,67 @@ function collections(kind){
  return `${heading('TEST COLLECTIONS',shift?'Shift-wise tests':'Chapter tests',shift?'Tests grouped automatically by exam, year and shift.':'Tests grouped automatically by exam, subject and chapter.',btn('Import','import','secondary','upload'))}
  ${groups.length?`<div class="group-grid">${groups.map((g,i)=>`<article class="group-card"><span class="collection-icon">${icon(shift?'layers':'chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span></div><h3>${esc(g.parts.slice(1).filter(Boolean).join(' · ')||'Unspecified')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="group:${kind}:${i}:practice">Practice</button><button class="btn secondary" data-action="group:${kind}:${i}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')}</div>`:empty('No tests yet','Import questions with exam and topic details to generate tests.',btn('Import questions','import','primary','upload'))}`;
 }
-function testCatalogue(kind){
- const full=kind==='full', byShift=sectionView==='shift';
- const groups=full?fullPapers(questions()):sectionalPapers(questions(),byShift);
- const visible=groups.map((g,i)=>({g,i})).filter(({g})=>!catalogExam[kind]||g.parts[0]===catalogExam[kind]);
- return `${heading('TEST COLLECTIONS',full?'Full tests':'Sectional tests',
-  full?'Take an imported paper or build a mixed test across subjects.':'Practice one subject across papers or within a specific shift.',
-  full?btn('Build full test','build-full','primary','plus'):btn('Import','import','secondary','upload'))}
-  ${full?'<p class="footnote">Imported papers contain the questions available in your bank. Check subject coverage before treating a paper as complete.</p>':
-  `<div class="tabs"><button class="btn ${byShift?'secondary':'primary'}" data-action="section-view:subject">By subject</button><button class="btn ${byShift?'primary':'secondary'}" data-action="section-view:shift">By shift and subject</button></div>`}
-  <div class="panel filters">${selectField('catalog-exam','Exam',unique('exam'),catalogExam[kind])}</div>
-  <div class="section-head"><h2>${full?'Imported papers':'Available sections'}</h2><span class="count">${visible.length}</span></div>
-  ${visible.length?`<div class="group-grid">${visible.map(({g,i})=>{
-    const title=full?g.parts.filter(Boolean).join(' · '):byShift?g.parts.filter(Boolean).join(' · '):g.parts.join(' · ');
-    return `<article class="group-card"><span class="collection-icon">${icon(full?'layers':'chapter',22)}</span>
-     <h3>${esc(title)}</h3><p>${g.questions.length} questions${full?' · '+g.subjects.length+' subjects':''}</p>
-     ${full&&g.subjects.length<2?'<small class="muted">Single-subject import</small>':''}
-     <div class="card-actions"><button class="btn primary" data-action="catalog:${kind}:${i}:exam">${icon('clock',16)} Exam</button>
-     <button class="btn secondary" data-action="catalog:${kind}:${i}:practice">Practice</button></div></article>`;
-  }).join('')}</div>`:empty('No questions yet','Import PYQs with exam and subject labels to create tests.',btn('Import questions','import','primary','upload'))}`;
+function pyqSelect(id,label,options,value,placeholder){
+ return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>
+ ${options.map(([v,l])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+}
+function pyqList(kind){
+ if(kind==='subject'){
+  const papers=filterPyqs(pyqGroups(questions(),'sectional'),pyqFilters);
+  return pyqGroups(papers.flatMap(g=>g.questions),'subject');
+ }
+ return pyqGroups(questions(),kind);
+}
+function pyqCatalogue(){
+ const kind=location.hash.split('/')[1]==='sectional'?'sectional':'full', f=pyqFilters;
+ const all=pyqList(kind), full=pyqList('full'), sectional=pyqList('sectional');
+ const inExam=g=>!f.exam||g.exam===f.exam;
+ const years=[...new Set(all.filter(inExam).map(g=>g.year).filter(Boolean))].sort().reverse();
+ const inYear=g=>inExam(g)&&(!f.year||g.year===f.year);
+ const tiers=[...new Set(all.filter(inYear).map(g=>g.tier).filter(Boolean))].sort();
+ const inTier=g=>inYear(g)&&(!f.tier||g.tier===f.tier);
+ const dates=[...new Map(all.filter(inTier).map(g=>[dateShiftKey(g),dateShiftLabel(g)])).entries()].filter(([k,v])=>v!=='Unspecified');
+ const subjects=[...new Set(all.filter(inTier).map(g=>g.subject).filter(Boolean))].sort();
+ const displayKind=kind==='sectional'&&sectionScope==='subject'?'subject':kind;
+ const listing=displayKind==='subject'?pyqList('subject'):all;
+ const visible=displayKind==='subject'?listing:filterPyqs(all,{...f,subject:kind==='sectional'?f.subject:''});
+ const count=groups=>groups.filter(inExam).length;
+ return `${heading('PREVIOUS YEAR QUESTIONS','PYQ tests','Browse full papers and subject sections from your question bank.',
+  btn('Build full test','build-full','secondary','plus')+btn('Import','import','primary','upload'))}
+ <div class="pyq-tabs" role="tablist" aria-label="PYQ type">
+ <a role="tab" aria-selected="${kind==='full'}" class="${kind==='full'?'selected':''}" href="#pyqs">Full PYQ <span>${count(full)}</span></a>
+ <a role="tab" aria-selected="${kind==='sectional'}" class="${kind==='sectional'?'selected':''}" href="#pyqs/sectional">Sectional <span>${count(sectional)}</span></a></div>
+ <div class="pyq-filters">
+ ${pyqSelect('pyq-year','Year',years.map(x=>[x,x]),f.year,'All Years')}
+ ${pyqSelect('pyq-tier','Tier / Paper',tiers.map(x=>[x,x]),f.tier,'All Tiers')}
+ ${pyqSelect('pyq-date','Date / Shift',dates,f.dateShift,'All Dates & Shifts')}
+ ${kind==='sectional'?pyqSelect('pyq-subject','Subject',subjects.map(x=>[x,x]),f.subject,'All Subjects'):''}
+ ${kind==='sectional'?`<label class="field"><span>Section view</span><select id="pyq-scope"><option value="paper" ${sectionScope==='paper'?'selected':''}>By paper</option><option value="subject" ${sectionScope==='subject'?'selected':''}>Across papers</option></select></label>`:''}
+ ${Object.values(f).some(Boolean)?'<button class="btn secondary" data-action="reset-pyq">Clear filters</button>':''}</div>
+ ${visible.length?`<div class="pyq-grid">${visible.map(g=>{
+   const i=listing.findIndex(x=>x.key===g.key), result=matchingAttempt(g,attempts());
+   const minutes=result?.sections?result.sections.reduce((n,s)=>n+s.minutes,0):result?.deadline?Math.max(1,Math.round((result.deadline-result.started)/60000)):kind==='full'?60:15;
+   const positive=result?.positive??2, score=result?summary(result):null;
+   return `<article class="pyq-card">
+    <div class="pyq-meta">${esc([g.tier,g.year,dateShiftLabel(g)!=='Unspecified'?dateShiftLabel(g):''].filter(Boolean).join(' · ')||g.exam)}</div>
+    <h2>${esc(paperTitle(g))}</h2><p class="pyq-stats">${g.questions.length} Questions · ${minutes} min · ${Number((g.questions.length*positive).toFixed(2))} Marks</p>
+    ${kind==='full'&&g.subjects.length<2?'<p class="muted">Single-subject import</p>':''}
+    ${result?`<p class="pyq-completed">✓ Completed · ${score.score} / ${score.maximum} · ${score.accuracy==null?'—':score.accuracy+'%'} accuracy${result.deadline&&result.completed===result.deadline?' · Time expired':''}</p>`:''}
+    <div class="pyq-actions">${result?
+     `<button class="btn secondary" data-action="review:${result.id}">View Result</button><button class="btn ghost" data-action="pyq-retry:${displayKind}:${i}">↻ Reattempt</button>`:
+     `<button class="btn primary" data-action="pyq-details:${displayKind}:${i}">View Details ${icon('arrow',16)}</button>`}</div></article>`;
+ }).join('')}</div>`:empty('No matching PYQs','Try clearing the filters or import questions with exam and year labels.',btn('Clear filters','reset-pyq'))}`;
+}
+function pyqDetails(kind,index,retry=false){
+ const g=pyqList(kind)[Number(index)];if(!g)return;
+ if(retry){configure(g.questions,'Retry · '+paperTitle(g),'exam',{minutes:kind==='full'?60:15});return;}
+ const result=matchingAttempt(g,attempts());
+ openModal('PYQ details',`<div class="stack"><h3>${esc(paperTitle(g))}</h3>
+ <p class="muted">${g.questions.length} questions · ${g.subjects.length} subjects</p>
+ <div class="metric-list">${g.subjects.map(subject=>`<div><span>${esc(subject)}</span><strong>${g.questions.filter(q=>q.subject===subject).length} questions</strong></div>`).join('')}</div>
+ <p class="muted">Exam mode starts with an editable ${kind==='full'?'60':'15'}-minute limit and 2 marks per correct answer. Check the paper coverage and adjust the settings before starting.</p>
+ <div class="card-actions">${btn(result?'Reattempt exam':'Start exam','pyq-start:'+kind+':'+index+':exam','primary','play')}
+ ${btn('Practice','pyq-start:'+kind+':'+index+':practice')}</div></div>`);
 }
 function fullBuilder(){
  const exams=unique('exam').sort((a,b)=>Number(a==='Demo')-Number(b==='Demo'));
@@ -145,7 +194,7 @@ function renderQuotas(exam){
 function historyPage(){
  const list=attempts().slice().sort((a,b)=>b.started-a.started);
  return `${heading('ACTIVITY','Test history','Resume active tests and review completed attempts.')}
- ${list.length?`<div class="question-list">${list.map(a=>{const s=scoreAttempt(a);return `<article class="history-row"><div><div class="tags"><span>${a.mode==='exam'?'Exam':'Practice'}</span><span>${a.status==='active'?'In progress':'Completed'}</span></div><h3>${esc(a.title)}</h3><small>${new Date(a.started).toLocaleString()} · ${a.questions.length} questions ${a.status==='completed'?' · Score '+s.score:''}</small></div><div class="card-actions"><button class="btn secondary" data-action="${a.status==='active'?'resume':'review'}:${a.id}">${a.status==='active'?'Resume':'Review'}</button><button class="icon-btn" data-action="delete-a:${a.id}" aria-label="Delete attempt">${icon('close',17)}</button></div></article>`;}).join('')}</div>`:empty('No attempts yet','Your test results will appear here.',btn('Explore tests','go:shifts','primary','arrow'))}`;
+ ${list.length?`<div class="question-list">${list.map(a=>{const s=scoreAttempt(a);return `<article class="history-row"><div><div class="tags"><span>${a.mode==='exam'?'Exam':'Practice'}</span><span>${a.status==='active'?'In progress':'Completed'}</span></div><h3>${esc(a.title)}</h3><small>${new Date(a.started).toLocaleString()} · ${a.questions.length} questions ${a.status==='completed'?' · Score '+s.score:''}</small></div><div class="card-actions"><button class="btn secondary" data-action="${a.status==='active'?'resume':'review'}:${a.id}">${a.status==='active'?'Resume':'Review'}</button><button class="icon-btn" data-action="delete-a:${a.id}" aria-label="Delete attempt">${icon('close',17)}</button></div></article>`;}).join('')}</div>`:empty('No attempts yet','Your test results will appear here.',btn('Explore tests','go:pyqs','primary','arrow'))}`;
 }
 function settings(){
  const u=cloud.currentUser();
@@ -154,6 +203,7 @@ function settings(){
  ${u?`<div class="account-line"><strong>${esc(u.email)}</strong><div class="card-actions">${btn(syncBusy?'Syncing…':'Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div>`:`<form id="auth-form" class="stack"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label><div class="card-actions"><button class="btn primary" name="intent" value="signin">Sign in</button><button class="btn secondary" name="intent" value="signup">Create account</button></div></form>`}</section>
  <section class="panel settings-panel"><h2>Study preferences</h2>
  <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
+ <label class="field"><span>Appearance</span><select name="theme">${[["dark","Dark"],["light","Light"],["system","System"]].map(([v,l])=>`<option value="${v}" ${(prefs().theme||'dark')===v?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Question language</span><select name="lang"><option value="en" ${prefs().lang!=='hi'?'selected':''}>English</option><option value="hi" ${prefs().lang==='hi'?'selected':''}>Hindi when available</option></select></label><button class="btn primary">Save preferences</button></form></section>
  <section class="panel settings-panel"><h2>Local workspace</h2><p>Export a backup of your questions and attempts. Removing demo questions leaves your own imports intact.</p><div class="card-actions">${btn('Export backup','export')}${btn('Remove demo questions','remove-demo')} ${btn('Reset local workspace','reset')}</div></section>
  <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. The app shell and local tests work offline after the first visit. Cloud sync requires a connection.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
@@ -188,13 +238,17 @@ function finish(a){flushTiming();a.status='completed';a.completed=Date.now();a.u
 function render(){
  flushTiming();
  const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
- route=['dashboard','bank','shifts','chapters','custom','full','sectional','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
+ if(['full','sectional','shifts'].includes(path)){
+  location.hash=path==='sectional'?'pyqs/sectional':'pyqs';
+ }
+ route=['full','sectional','shifts'].includes(path)?'pyqs':
+  ['dashboard','bank','pyqs','chapters','custom','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
  activeId=id||null; menu=false;
  let content;
  switch(route){
  case 'bank':content=bank();break;
  case 'custom':content=bank(true);break;
- case 'full':case 'sectional':content=testCatalogue(route);break;
+ case 'pyqs':content=pyqCatalogue();break;
  case 'shifts':content=collections('shift');break;
  case 'chapters':content=collections('chapter');break;
  case 'history':content=historyPage();break;
@@ -237,7 +291,7 @@ function importModal(){
  <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
  <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
  <div id="text-metadata" class="form-grid" hidden>
- ${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input id="meta-${k}" placeholder="${l}"></label>`).join('')}
+ ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input id="meta-${k}" placeholder="${l}"></label>`).join('')}
  </div>
  <label class="field"><span>Question data</span><textarea id="import-data" rows="7" placeholder="Paste CSV or JSON here"></textarea></label>
  <button class="btn secondary" data-action="template">Download CSV template</button>
@@ -245,7 +299,7 @@ function importModal(){
 }
 function showPreview(){
  if(importFormat==='text'){
-  const meta=Object.fromEntries(['exam','year','shift','subject','chapter'].map(k=>[k,document.querySelector('#meta-'+k).value.trim()]));
+  const meta=Object.fromEntries(['exam','year','tier','date','shift','subject','chapter'].map(k=>[k,document.querySelector('#meta-'+k).value.trim()]));
   if(!meta.exam||!meta.subject||!meta.chapter){toast('Enter exam, subject and chapter for text imports.');return;}
   import('./pdf.js').then(({parseQuestionText})=>{
    const parsed=parseQuestionText(importText,meta);
@@ -267,12 +321,12 @@ function displayPreview(){
  <label class="field"><span>Correct option</span><select data-preview-index="${i}" data-preview-key="correct">${[...'ABCD'].map((l,j)=>`<option value="${j}" ${q.correct===j?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Explanation</span><textarea data-preview-index="${i}" data-preview-key="explanation">${esc(q.explanation)}</textarea></label>
  </div></details><div class="form-grid">
- ${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input data-preview-index="${i}" data-preview-key="${k}" value="${esc(q[k])}"></label>`).join('')}
+ ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input data-preview-index="${i}" data-preview-key="${k}" value="${esc(q[k])}"></label>`).join('')}
  </div></div>`).join('')}</div></details><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
- <div class="form-grid">${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||'')}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
+ <div class="form-grid">${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||'')}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
  <label class="field"><span>Question</span><textarea name="prompt" required>${esc(q?.prompt||'')}</textarea></label>
  ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Option ${l}</span><input name="option_${l.toLowerCase()}" value="${esc(q?.options?.[i]||'')}" required></label>`).join('')}
  <label class="field"><span>Correct option</span><select name="correct">${[...'ABCD'].map((l,i)=>`<option ${q?.correct===i?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -312,7 +366,7 @@ document.addEventListener('click',async e=>{
  case 'close':closeModal();break;
  case 'import':importModal();break;
  case 'add':addModal();break;
- case 'template':download('testbank-import-template.csv','exam,year,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation\nSSC CGL,2025,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.\n','text/csv');break;
+ case 'template':download('testbank-import-template.csv','exam,year,tier,date,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation\nSSC CGL,2025,Tier-I,2025-09-01,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.\n','text/csv');break;
  case 'validate':showPreview();break;
  case 'commit-import':
   if(!preview?.valid.length)break;
@@ -320,11 +374,11 @@ document.addEventListener('click',async e=>{
   {const seen=new Set(questions().map(signature));for(const q of preview.valid){const k=signature(q);if(seen.has(k)){toast('Duplicate labels or questions in preview. Edit the labels and try again.');return;}seen.add(k);}}
   state.questions.push(...preview.valid);persist();toast('Imported '+preview.valid.length+' questions.');closeModal();go('bank');break;
  case 'build-full':fullBuilder();break;
- case 'section-view':sectionView=args[0];render();break;
- case 'catalog':{
-  const [kind,index,mode]=args;
-  const groups=kind==='full'?fullPapers(questions()):sectionalPapers(questions(),sectionView==='shift');
-  const g=groups[Number(index)];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),mode,{minutes:kind==='full'?60:15});break;
+ case 'reset-pyq':pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''};render();break;
+ case 'pyq-details':pyqDetails(args[0],args[1]);break;
+ case 'pyq-retry':pyqDetails(args[0],args[1],true);break;
+ case 'pyq-start':{
+  const g=pyqList(args[0])[Number(args[1])];if(g)configure(g.questions,paperTitle(g),args[2],{minutes:args[0]==='full'?60:15});break;
  }
  case 'group':{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
@@ -407,7 +461,15 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const t=e.target;
- if(t.id==='catalog-exam'){if(route==='full'||route==='sectional')catalogExam[route]=t.value;render();return;}
+ if(t.id==='pyq-scope'){sectionScope=t.value;render();return;}
+ if(t.id==='target-exam'){pyqFilters={exam:t.value,year:'',tier:'',dateShift:'',subject:''};render();return;}
+ if(['pyq-year','pyq-tier','pyq-date','pyq-subject'].includes(t.id)){
+  const key={'pyq-year':'year','pyq-tier':'tier','pyq-date':'dateShift','pyq-subject':'subject'}[t.id];
+  pyqFilters[key]=t.value;
+  if(key==='year'){pyqFilters.tier='';pyqFilters.dateShift='';pyqFilters.subject='';}
+  if(key==='tier'){pyqFilters.dateShift='';pyqFilters.subject='';}
+  render();return;
+ }
  if(t.id==='full-exam'){renderQuotas(t.value);return;}
  if(t.id==='preset'){
   const form=t.closest('form'), presets={cgl:[60,2,0.5,15],chsl:[60,2,0.5,15],gd:[60,2,0.25,15]};
@@ -445,7 +507,7 @@ document.addEventListener('submit',async e=>{
   if(result.error)throw Error(result.error);
   configure(result.questions,'Full test · '+fd.get('exam'),'exam',{minutes:60});return;
  }
- if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));toast('Preferences saved.');return;}
+ if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));setPref('theme',fd.get('theme')||'dark');applyTheme();toast('Preferences saved.');return;}
  if(form.id==='smart-form'){
   const rows=notebook(attempts(),questions()), qs=smartSelect(rows,Object.fromEntries(fd));
   if(!qs.length){toast('No matching questions. Try broader filters.');return;}
@@ -518,5 +580,7 @@ document.addEventListener('visibilitychange',()=>{
  }else beginTiming();
 });
 window.addEventListener('pagehide',flushTiming);
+applyTheme();
+if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applyTheme);
 expire();render();
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));

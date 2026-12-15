@@ -5,11 +5,11 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 ## Features
 
 - Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection.
-- Generate shift-wise collections from exam, year and shift, and chapter collections from exam, subject and chapter.
+- Browse full and sectional PYQs together, with exam, year, tier and date/shift filters. Chapter tests remain available separately.
 - Practice with immediate explanations or take a timed exam with configurable marks and penalties.
 - Select individual questions for custom tests, shuffle questions, mark for review and resume saved attempts.
 - Review scores and answer explanations, manage questions and export a local backup.
-- Responsive desktop and phone layouts, system dark mode, installable PWA and offline app shell.
+- Responsive desktop and phone layouts, dark, light and system themes, installable PWA and offline app shell.
 
 The initial questions are original examples labelled **Demo**. Remove them in Settings after importing your own PYQs.
 
@@ -24,13 +24,17 @@ npm start
 
 Open http://localhost:5173. No package installation is required. Use localhost or HTTPS for service workers and secure browser features.
 
+## PYQ catalogue
+
+Open **PYQs** for Full PYQ and Sectional tabs. Full papers group questions by exam, year, tier, date and shift. Sectional papers also group by subject. The Section view selector can pool a subject across the currently filtered papers. Use the filters to narrow the list. Set the same labels on every question in a paper. Tier and ISO date are optional for older imports. Existing attempts remain available in Test history.
+
 ## Import questions
 
 Download the CSV template from **Import questions**. Each row represents one question.
 
 ```csv
-exam,year,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation
-SSC CGL,2025,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.
+exam,year,tier,date,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation
+SSC CGL,2025,Tier-I,2025-09-01,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.
 ```
 
 Quote fields containing commas or line breaks. CSV answers accept A–D or 1–4. JSON accepts an array with `exam`, `year`, `shift`, `subject`, `chapter`, `prompt`, `options` (four strings), `correct` (A–D or a zero-based integer) and optional `explanation`.
@@ -108,6 +112,4 @@ Question timing measures time with the test visible. Older attempts have no timi
 
 ## Full and sectional tests
 
-Open **Full tests** to take an imported exam/year/shift paper or build a mixed test from one exam. The builder lets you set the question count for each subject and samples without replacement. At least two subjects are needed for a mixed full test. Imported papers may be incomplete, so check the displayed subject and question counts.
-
-Open **Sectional tests** to practice a subject across all imported papers, or switch to **By shift and subject** for a single paper’s section. Both catalogues offer timed exam and practice modes. The initial time limits are editable in Test settings.
+The unified PYQ catalogue shows imported papers and their subject sections. Open a card to choose practice or a timed exam. Test settings are editable. **Build full test** samples across subjects from one exam, without replacement. Imported papers may be incomplete, so check their subject and question counts before starting.
