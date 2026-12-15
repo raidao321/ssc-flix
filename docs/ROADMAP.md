@@ -67,3 +67,10 @@ A personal SSC preparation workspace that turns structured PYQs into reusable sh
 - Hindi question translations, optional difficulty tags and editable import previews.
 - Daily goals, streaks, accuracy trends and weak chapter summaries.
 - Local unit tests and a lightweight app-flow test. Browser and cloud end-to-end verification remain on the release checklist.
+
+## Phase 8 · Test catalogues — implemented
+
+- Dedicated Full tests catalogue for imported papers and mixed tests with per-subject question counts.
+- Dedicated Sectional tests catalogue for pooled subjects and shift-specific sections.
+- Exam filters, editable timing defaults and practice/exam launch options.
+- Automated grouping and sampling tests.

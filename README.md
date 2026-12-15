@@ -105,3 +105,9 @@ Optional CSV columns are `difficulty` (easy, medium or hard), `prompt_hi`, `opti
 SSC presets are editable study defaults. Check the current notification for the exam pattern before using them. Section limits apply per subject in the order those subjects first appear in the selected questions. With section timing enabled, the total duration is the sum of the section limits.
 
 Question timing measures time with the test visible. Older attempts have no timing data. Daily totals count answered questions in completed attempts on the completion date, including reattempts. Study preferences stay on this device. Questions, bookmarks and completed attempts use the existing manual cloud sync.
+
+## Full and sectional tests
+
+Open **Full tests** to take an imported exam/year/shift paper or build a mixed test from one exam. The builder lets you set the question count for each subject and samples without replacement. At least two subjects are needed for a mixed full test. Imported papers may be incomplete, so check the displayed subject and question counts.
+
+Open **Sectional tests** to practice a subject across all imported papers, or switch to **By shift and subject** for a single paper’s section. Both catalogues offer timed exam and practice modes. The initial time limits are editable in Test settings.
