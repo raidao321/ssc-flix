@@ -1,0 +1,369 @@
+import {uid,stamp,escapeHTML as esc,signature,validateImport,groupQuestions,scoreAttempt,makeAttempt,demoQuestions} from './core.js';
+import * as cloud from './cloud.js';
+
+const STORAGE='testbank.workspace.v1';
+function load(){
+  try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
+  return {questions:demoQuestions(),attempts:[],name:'My workspace'};
+}
+let listPage=0;
+let state=load(), route='', menu=false, modal=null, selected=new Set(), filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
+const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
+const icons={
+ grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ bank:'<path d="M4 5h6a3 3 0 0 1 3 3v12a4 4 0 0 0-4-2H4zM20 5h-4a3 3 0 0 0-3 3v12a4 4 0 0 1 4-2h3z"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
+ chapter:'<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',
+ sliders:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="18" r="2" fill="currentColor"/>',
+ history:'<path d="M3 12a9 9 0 1 0 3-7L3 8M3 3v5h5M12 7v5l4 2"/>',
+ settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor"/><circle cx="15" cy="17" r="3" fill="currentColor"/>',
+ upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/>',
+ arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+ play:'<path d="m8 4 12 8-12 8z"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+ check:'<path d="m4 12 5 5L20 6"/>',
+ plus:'<path d="M12 4v16M4 12h16"/>',
+ menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+ close:'<path d="m6 6 12 12M18 6 6 18"/>',
+ cloud:'<path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 3 4 4 0 0 1-1 7z"/>',
+ flag:'<path d="M5 21V4m0 0c5-4 8 4 15 0v10c-7 4-10-4-15 0"/>'
+};
+const icon=(name,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
+const nav=[['dashboard','grid','Overview'],['bank','bank','Question bank'],['shifts','layers','Shift-wise tests'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['settings','settings','Settings']];
+const questions=()=>state.questions.filter(q=>!q.deleted);
+const attempts=()=>state.attempts.filter(a=>!a.deleted);
+const active=()=>attempts().filter(a=>a.status==='active');
+function persist(){try{localStorage.setItem(STORAGE,JSON.stringify(state));}catch{toast('Storage is full. Export your workspace in Settings.');}}
+function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('visible'),3500);}
+const btn=(label,action,kind='secondary',ic='')=>`<button class="btn ${kind}" data-action="${action}">${ic?icon(ic,17):''}${label}</button>`;
+const empty=(title,desc,action='')=>`<div class="empty"><div class="empty-icon">${icon('bank',24)}</div><h3>${title}</h3><p>${desc}</p>${action}</div>`;
+const heading=(eyebrow,title,desc,actions='')=>`<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p></div><div class="heading-actions">${actions}</div></div>`;
+function shell(content){
+ const title=nav.find(n=>n[0]===route)?.[2]||'Assessment';
+ const user=cloud.currentUser();
+ app.innerHTML=`<div class="layout">
+ <aside class="sidebar ${menu?'open':''}">
+ <a class="brand" href="#dashboard"><span class="brand-mark">T<span>.</span></span><span>Testbank<small>SSC workspace</small></span></a>
+ <div class="nav-label">WORKSPACE</div><nav>${nav.map(([id,ic,label],i)=>`${i===5?'<div class="nav-label second">ACTIVITY</div>':''}<a href="#${id}" class="nav-item ${route===id?'current':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>
+ <div class="side-bottom"><span class="status-dot"></span><div>Personal workspace<small>Saved on this device</small></div></div>
+ </aside>
+ ${menu?'<button class="scrim" data-action="menu" aria-label="Close navigation"></button>':''}
+ <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><span class="breadcrumb">Workspace <span>/</span> <strong>${esc(title)}</strong></span>
+ <button class="account" data-action="account"><span class="avatar">${user?esc((user.email||'U')[0].toUpperCase()):'W'}</span><span>${user?'Account':'Local workspace'}</span></button></header>
+ <main id="main">${content}</main></div></div>`;
+}
+function dashboard(){
+ const qs=questions(), done=attempts().filter(a=>a.status==='completed'), last=active()[0];
+ const shifts=groupQuestions(qs,'shift').length, chapters=groupQuestions(qs,'chapter').length;
+ const avg=done.length?Math.round(done.reduce((s,a)=>s+(scoreAttempt(a).correct/a.questions.length)*100,0)/done.length):null;
+ return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.',btn('Import questions','import','primary','upload'))}
+ <section class="hero"><div class="hero-copy"><div class="hero-kicker"><span></span> STUDY WORKSPACE</div>
+ <h2>${last?'Pick up where you left off':'Build your next practice session'}</h2>
+ <p>${last?'Your active test is saved on this device. Resume when you are ready.':'Organize previous-year questions into focused tests and track your progress.'}</p>
+ ${last?btn('Resume test','resume:'+last.id,'light','play'):btn('Create custom test','go:custom','light','arrow')}</div>
+ <div class="hero-art" aria-hidden="true"><div class="art-sheet back"></div><div class="art-sheet front"><i></i><i></i><i></i><i></i></div><div class="art-badge">${icon('check',24)}</div></div></section>
+ <div class="section-head"><h2>Workspace at a glance</h2></div>
+ <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'Shift tests'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
+ <div class="section-head"><h2>Test collections</h2></div>
+ <div class="collection-grid">${[['layers','Shift-wise tests','Explore questions grouped by exam and shift.','shifts'],['chapter','Chapter tests','Practice one topic at a time.','chapters'],['sliders','Custom test','Choose questions and scoring settings.','custom']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
+ ${qs.some(q=>q.demo)?'<p class="footnote">The initial bank includes clearly labelled demo questions. Import your own PYQs to build your collection.</p>':''}`;
+}
+function unique(key,qs=questions()){return [...new Set(qs.map(q=>q[key]).filter(Boolean))].sort();}
+function selectField(id,label,values,value,placeholder='All'){
+ return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>${values.map(v=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+}
+function matching(){
+ return questions().filter(q=>(!filters.exam||q.exam===filters.exam)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+}
+function bank(custom=false){
+ const f=filters;
+ return `${heading(custom?'TEST BUILDER':'QUESTION LIBRARY',custom?'Custom test':'Question bank',custom?'Select questions to build your own test.':'Browse and manage your imported questions.',custom?btn('Configure ('+selected.size+')','configure-selected','primary','sliders'):btn('Add question','add','secondary','plus')+btn('Import','import','primary','upload'))}
+ <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
+ ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}</div>
+ <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2>${custom?'<button class="btn secondary" data-action="clear-selection">Clear selection</button>':''}</div><div id="question-list"></div>`;
+}
+function renderList(custom){
+ const el=document.querySelector('#question-list'); if(!el)return;
+ const qs=matching(); document.querySelector('#result-count').textContent=qs.length;
+ // Render a bounded list for fast browsing on large banks.
+ const limit=100;
+ el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
+ ${custom?`<input class="pick" type="checkbox" data-pick="${q.id}" aria-label="Select question ${i+1}" ${selected.has(q.id)?'checked':''}>`:''}
+ <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span></div><h3>${esc(q.prompt)}</h3>
+ <small>${esc([q.year,q.shift].filter(Boolean).join(' · '))}</small></div>
+ ${custom?'':`<button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button>`}</article>`).join('')}</div>
+ ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn('Import questions','import','primary','upload'));
+}
+function collections(kind){
+ const shift=kind==='shift', groups=groupQuestions(questions(),kind);
+ return `${heading('TEST COLLECTIONS',shift?'Shift-wise tests':'Chapter tests',shift?'Tests grouped automatically by exam, year and shift.':'Tests grouped automatically by exam, subject and chapter.',btn('Import','import','secondary','upload'))}
+ ${groups.length?`<div class="group-grid">${groups.map((g,i)=>`<article class="group-card"><span class="collection-icon">${icon(shift?'layers':'chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span></div><h3>${esc(g.parts.slice(1).filter(Boolean).join(' · ')||'Unspecified')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="group:${kind}:${i}:practice">Practice</button><button class="btn secondary" data-action="group:${kind}:${i}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')}</div>`:empty('No tests yet','Import questions with exam and topic details to generate tests.',btn('Import questions','import','primary','upload'))}`;
+}
+function historyPage(){
+ const list=attempts().slice().sort((a,b)=>b.started-a.started);
+ return `${heading('ACTIVITY','Test history','Resume active tests and review completed attempts.')}
+ ${list.length?`<div class="question-list">${list.map(a=>{const s=scoreAttempt(a);return `<article class="history-row"><div><div class="tags"><span>${a.mode==='exam'?'Exam':'Practice'}</span><span>${a.status==='active'?'In progress':'Completed'}</span></div><h3>${esc(a.title)}</h3><small>${new Date(a.started).toLocaleString()} · ${a.questions.length} questions ${a.status==='completed'?' · Score '+s.score:''}</small></div><div class="card-actions"><button class="btn secondary" data-action="${a.status==='active'?'resume':'review'}:${a.id}">${a.status==='active'?'Resume':'Review'}</button><button class="icon-btn" data-action="delete-a:${a.id}" aria-label="Delete attempt">${icon('close',17)}</button></div></article>`;}).join('')}</div>`:empty('No attempts yet','Your test results will appear here.',btn('Explore tests','go:shifts','primary','arrow'))}`;
+}
+function settings(){
+ const u=cloud.currentUser();
+ return `${heading('WORKSPACE','Settings','Manage your account, sync and local data.')}
+ <section class="panel settings-panel"><h2>Cloud sync</h2><p>Sync your personal bank and completed attempts to your Supabase account. Sync combines this device’s data with the signed-in account.</p>
+ ${u?`<div class="account-line"><strong>${esc(u.email)}</strong><div class="card-actions">${btn(syncBusy?'Syncing…':'Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div>`:`<form id="auth-form" class="stack"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label><div class="card-actions"><button class="btn primary" name="intent" value="signin">Sign in</button><button class="btn secondary" name="intent" value="signup">Create account</button></div></form>`}</section>
+ <section class="panel settings-panel"><h2>Local workspace</h2><p>Export a backup of your questions and attempts. Removing demo questions leaves your own imports intact.</p><div class="card-actions">${btn('Export backup','export')}${btn('Remove demo questions','remove-demo')} ${btn('Reset local workspace','reset')}</div></section>
+ <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. The app shell and local tests work offline after the first visit. Cloud sync requires a connection.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
+}
+function assessment(review=false){
+ const a=attempts().find(x=>x.id===activeId);
+ if(!a) return empty('Test unavailable','This attempt could not be found.',btn('Go to history','go:history'));
+ if(a.status==='completed'&&!review){route='review';return assessment(true);}
+ const s=scoreAttempt(a), q=a.questions[a.index];
+ if(review && a.status==='completed'){
+  return `${heading('RESULTS',esc(a.title),'Review your answers and explanations.',btn('Test history','go:history'))}
+  <div class="stats">${[[s.score,'Score'],[s.correct,'Correct'],[s.wrong,'Incorrect'],[s.blank,'Unanswered']].map(([n,l])=>`<div class="stat"><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
+  <div class="section-head"><h2>Answer review</h2></div><div class="question-list">${a.questions.map((q,i)=>`<article class="review-row"><div class="tags"><span>Question ${i+1}</span><span>${a.answers[i]==null?'Unanswered':a.answers[i]===q.correct?'Correct':'Incorrect'}</span></div><h3>${esc(q.prompt)}</h3><p>Your answer: ${a.answers[i]==null?'—':esc(q.options[a.answers[i]])}</p><p>Correct answer: ${esc(q.options[q.correct])}</p><p class="muted">${esc(q.explanation||'No explanation provided.')}</p></article>`).join('')}</div>`;
+ }
+ if(a.deadline && Date.now()>=a.deadline){finish(a);return '';}
+ return `${heading(a.mode==='exam'?'EXAM MODE':'PRACTICE MODE',esc(a.title),'Question '+(a.index+1)+' of '+a.questions.length,btn('Save & exit','go:history'))}
+ <div class="runner"><section class="panel exam-panel"><div class="runner-top"><span class="count">Q ${a.index+1}</span><span class="timer" id="timer">${icon('clock',17)} <b>${a.deadline?timeLeft(a.deadline):'Untimed'}</b></span></div>
+ <h2 class="prompt">${esc(q.prompt)}</h2><div class="options">${q.options.map((o,i)=>`<button class="option ${a.answers[a.index]===i?'chosen':''}" data-action="answer:${i}" aria-pressed="${a.answers[a.index]===i}"><span>${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
+ ${a.mode==='practice'&&a.answers[a.index]!=null?`<div class="feedback"><strong>${a.answers[a.index]===q.correct?'Correct':'Incorrect'}</strong><p>Answer: ${esc(q.options[q.correct])}. ${esc(q.explanation)}</p></div>`:''}
+ <div class="runner-actions"><button class="btn secondary" data-action="prev" ${a.index===0?'disabled':''}>Previous</button><button class="btn secondary" data-action="clear-answer">Clear</button><button class="btn secondary" data-action="mark">${icon('flag',16)} ${a.marked[a.index]?'Unmark':'Mark'}</button><button class="btn primary" data-action="next" ${a.index===a.questions.length-1?'disabled':''}>Next ${icon('arrow',16)}</button></div></section>
+ <aside class="panel palette"><h3>Question palette</h3><p class="muted">${a.answers.filter(x=>x!=null).length} of ${a.questions.length} answered</p><div class="palette-grid">${a.questions.map((_,i)=>`<button class="palette-btn ${i===a.index?'here':''} ${a.answers[i]!=null?'answered':''} ${a.marked[i]?'marked':''}" data-action="jump:${i}">${i+1}</button>`).join('')}</div><div class="legend"><span>● Answered</span><span>● Marked</span></div>${btn('Submit test','submit','primary','check')}</aside></div>`;
+}
+function timeLeft(deadline){
+ const n=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+ return String(Math.floor(n/3600)).padStart(2,'0')+':'+String(Math.floor(n%3600/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+}
+function finish(a){a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
+function render(){
+ const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
+ route=['dashboard','bank','shifts','chapters','custom','history','settings','assessment','review'].includes(path)?path:'dashboard';
+ activeId=id||null; menu=false;
+ let content;
+ switch(route){
+ case 'bank':content=bank();break;
+ case 'custom':content=bank(true);break;
+ case 'shifts':content=collections('shift');break;
+ case 'chapters':content=collections('chapter');break;
+ case 'history':content=historyPage();break;
+ case 'settings':content=settings();break;
+ case 'assessment':content=assessment();break;
+ case 'review':content=assessment(true);break;
+ default:content=dashboard();
+ }
+ shell(content);
+ if(route==='bank'||route==='custom') renderList(route==='custom');
+}
+function go(r){closeModal();if(location.hash==='#'+r) render();else location.hash=r;}
+function openModal(title,content){
+ modal={title};overlay.innerHTML=`<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="icon-btn" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${content}</section></div>`;
+ document.body.classList.add('modal-open');overlay.querySelector('input,textarea,select,button')?.focus();
+}
+function closeModal(){modal=null;overlay.innerHTML='';document.body.classList.remove('modal-open');}
+function configure(qs,title,mode){
+ if(!qs.length){toast('Select at least one question.');return;}
+ openModal('Test settings',`<form id="test-form" class="stack">
+ <p class="muted">${qs.length} questions · ${esc(title)}</p>
+ <label class="field"><span>Test name</span><input name="title" value="${esc(title)}" required maxlength="120"></label>
+ <label class="field"><span>Mode</span><select name="mode"><option value="practice" ${mode==='practice'?'selected':''}>Practice with explanations</option><option value="exam" ${mode==='exam'?'selected':''}>Timed exam</option></select></label>
+ <label class="field"><span>Time limit in minutes (exam mode)</span><input name="minutes" type="number" min="1" max="1440" value="30" required></label>
+ <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="2" required></label>
+ <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="0.5" required></label></div>
+ <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
+ <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
+ modal.questions=qs;
+}
+function importModal(){
+ importText='';importFormat='csv';preview=null;
+ openModal('Import questions',`<div class="stack">
+ <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers. Review the extracted text before importing.</p>
+ <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
+ <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
+ <div id="text-metadata" class="form-grid" hidden>
+ ${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input id="meta-${k}" placeholder="${l}"></label>`).join('')}
+ </div>
+ <label class="field"><span>Question data</span><textarea id="import-data" rows="7" placeholder="Paste CSV or JSON here"></textarea></label>
+ <button class="btn secondary" data-action="template">Download CSV template</button>
+ <button class="btn secondary" data-action="validate">Validate preview</button><div id="preview"></div></div>`);
+}
+function showPreview(){
+ if(importFormat==='text'){
+  const meta=Object.fromEntries(['exam','year','shift','subject','chapter'].map(k=>[k,document.querySelector('#meta-'+k).value.trim()]));
+  if(!meta.exam||!meta.subject||!meta.chapter){toast('Enter exam, subject and chapter for text imports.');return;}
+  import('./pdf.js').then(({parseQuestionText})=>{
+   const parsed=parseQuestionText(importText,meta);
+   preview=validateImport(JSON.stringify(parsed.rows),'json',questions());preview.errors.unshift(...parsed.errors);displayPreview();
+  }).catch(err=>toast(err.message));
+  return;
+ }
+ preview=validateImport(importText,importFormat,questions());displayPreview();
+}
+function displayPreview(){
+ const el=document.querySelector('#preview');
+ el.innerHTML=`<div class="feedback"><strong>${preview.valid.length} valid · ${preview.errors.length} issues</strong>
+ ${preview.errors.length?`<ul>${preview.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
+ ${preview.valid.length?`<p>First question: ${esc(preview.valid[0].prompt)}</p><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
+}
+function addModal(q=null){
+ openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
+ <div class="form-grid">${[['exam','Exam'],['year','Year'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||'')}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
+ <label class="field"><span>Question</span><textarea name="prompt" required>${esc(q?.prompt||'')}</textarea></label>
+ ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Option ${l}</span><input name="option_${l.toLowerCase()}" value="${esc(q?.options?.[i]||'')}" required></label>`).join('')}
+ <label class="field"><span>Correct option</span><select name="correct">${[...'ABCD'].map((l,i)=>`<option ${q?.correct===i?'selected':''}>${l}</option>`).join('')}</select></label>
+ <label class="field"><span>Explanation</span><textarea name="explanation">${esc(q?.explanation||'')}</textarea></label>
+ <button class="btn primary">Save question</button></form>`);
+ if(q)modal.editId=q.id;
+}
+function download(name,content,type){
+ const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function deleteItem(kind,id){
+ const list=kind==='q'?state.questions:state.attempts, item=list.find(x=>x.id===id);
+ if(!item)return;
+ openModal(kind==='q'?'Delete question?':'Delete attempt?',`<p>This removes it from your workspace. Synced deletions are shared on the next sync.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Delete','confirm-delete:'+kind+':'+id,'danger')}</div>`);
+}
+function updateAttempt(fn){
+ const a=attempts().find(x=>x.id===activeId&&x.status==='active');if(!a)return;
+ if(a.deadline&&Date.now()>=a.deadline){finish(a);return;}
+ fn(a);a.updated_at=stamp();persist();render();
+}
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;});
+document.addEventListener('click',async e=>{
+ const target=e.target.closest('[data-action]'); if(!target)return;
+ const [action,...args]=target.dataset.action.split(':');
+ try{
+ switch(action){
+ case 'menu':menu=!menu;{const m=menu;render();menu=m;document.querySelector('.sidebar').classList.toggle('open',m);if(m&&!document.querySelector('.scrim')){const b=document.createElement('button');b.className='scrim';b.dataset.action='menu';b.setAttribute('aria-label','Close navigation');document.querySelector('.sidebar').after(b);}else if(!m)document.querySelector('.scrim')?.remove();}break;
+ case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList(route==='custom');break;
+ case 'go':go(args[0]);break;
+ case 'account':go('settings');break;
+ case 'close':closeModal();break;
+ case 'import':importModal();break;
+ case 'add':addModal();break;
+ case 'template':download('testbank-import-template.csv','exam,year,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation\nSSC CGL,2025,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.\n','text/csv');break;
+ case 'validate':showPreview();break;
+ case 'commit-import':
+  if(!preview?.valid.length)break;
+  state.questions.push(...preview.valid);persist();toast('Imported '+preview.valid.length+' questions.');closeModal();go('bank');break;
+ case 'group':{
+  const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
+ case 'configure-selected':configure(questions().filter(q=>selected.has(q.id)),'Custom test','exam');break;
+ case 'clear-selection':selected.clear();render();break;
+ case 'resume':go('assessment/'+args[0]);break;
+ case 'review':go('review/'+args[0]);break;
+ case 'answer':updateAttempt(a=>{a.answers[a.index]=Number(args[0]);});break;
+ case 'prev':updateAttempt(a=>{a.index=Math.max(0,a.index-1);});break;
+ case 'next':updateAttempt(a=>{a.index=Math.min(a.questions.length-1,a.index+1);});break;
+ case 'jump':updateAttempt(a=>{a.index=Number(args[0]);});break;
+ case 'clear-answer':updateAttempt(a=>{a.answers[a.index]=null;});break;
+ case 'mark':updateAttempt(a=>{a.marked[a.index]=!a.marked[a.index];});break;
+ case 'submit':{
+  const a=attempts().find(x=>x.id===activeId);if(a)openModal('Submit test?',`<p>${scoreAttempt(a).blank} questions are unanswered.</p><div class="card-actions">${btn('Keep working','close')} ${btn('Submit now','finish','primary')}</div>`);break;}
+ case 'finish':{const a=attempts().find(x=>x.id===activeId);if(a)finish(a);break;}
+ case 'edit-q':addModal(questions().find(q=>q.id===args[0]));break;
+ case 'delete-q':deleteItem('q',args[0]);break;
+ case 'delete-a':deleteItem('a',args[0]);break;
+ case 'confirm-delete':{
+  const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
+ case 'remove-demo':
+  openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
+ case 'confirm-demo':state.questions=state.questions.filter(q=>!q.demo);persist();closeModal();render();toast('Demo questions removed.');break;
+ case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
+ case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};selected.clear();filters={search:'',exam:'',subject:'',chapter:''};persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
+ case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
+ case 'sync':{
+  if(syncBusy)break;
+  const user=cloud.currentUser();
+  if(!user)throw Error('Sign in to sync.');
+  if(state.accountId&&state.accountId!==user.id)throw Error('This workspace is linked to another account. Export and reset the local workspace first.');
+  state.accountId=user.id;persist();
+  syncBusy=true;target.disabled=true;target.textContent='Syncing…';
+  try{
+   const q=await cloud.syncCollection('tb_questions',state.questions);state.questions=q;persist();
+   const a=await cloud.syncCollection('tb_attempts',state.attempts.filter(x=>x.status==='completed'||x.deleted));state.attempts=[...state.attempts.filter(x=>x.status==='active'&&!x.deleted),...a];persist();toast('Sync complete.');
+  }finally{syncBusy=false;render();}break;}
+ case 'signout':await cloud.signOut();render();toast('Signed out. Local data remains on this device.');break;
+ case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;}else toast('Use your browser’s Install or Add to Home Screen menu.');break;
+ }
+ }catch(err){toast(err.message||'Something went wrong.');}
+});
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='search'){filters.search=t.value;listPage=0;renderList(route==='custom');}
+ if(t.id==='import-data'){importText=t.value;preview=null;document.querySelector('#preview').innerHTML='';}
+});
+document.addEventListener('change',async e=>{
+ const t=e.target;
+ if(['exam','subject','chapter'].includes(t.id)){filters[t.id]=t.value;listPage=0;render();return;}
+ if(t.dataset.pick){
+  if(t.checked)selected.add(t.dataset.pick);else selected.delete(t.dataset.pick);
+  const b=document.querySelector('[data-action="configure-selected"]');if(b)b.textContent='Configure ('+selected.size+')';return;
+ }
+ if(t.id==='import-format'){importFormat=t.value;preview=null;document.querySelector('#preview').innerHTML='';document.querySelector('#text-metadata').hidden=importFormat!=='text';}
+ if(t.id?.startsWith('meta-')){preview=null;document.querySelector('#preview').innerHTML='';}
+ if(t.id==='import-file'&&t.files[0]){
+  const file=t.files[0];
+  if(file.size>5*1024*1024){toast('File must be under 5 MB.');return;}
+  try{
+   if(file.name.toLowerCase().endsWith('.pdf')){
+    toast('Extracting PDF text…');
+    const {extractPDF}=await import('./pdf.js');importText=await extractPDF(file);importFormat='text';
+    if(!importText.trim())throw Error('No selectable text found. Scanned PDFs require OCR first.');
+   }else{importText=await file.text();importFormat=file.name.toLowerCase().endsWith('.json')?'json':'csv';}
+   document.querySelector('#text-metadata').hidden=importFormat!=='text';
+   document.querySelector('#import-data').value=importText;document.querySelector('#import-format').value=importFormat;
+   preview=null;document.querySelector('#preview').innerHTML='';if(importFormat!=='text')showPreview();
+  }catch(err){toast(err.message);}
+ }
+});
+document.addEventListener('submit',async e=>{
+ const form=e.target;if(!['test-form','add-form','auth-form'].includes(form.id))return;
+ e.preventDefault();const fd=new FormData(form);
+ try{
+ if(form.id==='test-form'){
+  let qs=[...modal.questions];
+  if(fd.has('shuffle'))for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
+  const a=makeAttempt(qs,{title:fd.get('title').trim(),mode:fd.get('mode'),minutes:Number(fd.get('minutes')),positive:Number(fd.get('positive')),negative:Number(fd.get('negative'))});
+  state.attempts.push(a);persist();selected.clear();go('assessment/'+a.id);
+ }else if(form.id==='add-form'){
+  const editId=modal?.editId;
+  const r=validateImport(JSON.stringify([Object.fromEntries(fd)]),'json',questions().filter(q=>q.id!==editId));
+  if(!r.valid.length)throw Error(r.errors[0]);
+  if(editId){const i=state.questions.findIndex(q=>q.id===editId);state.questions[i]={...r.valid[0],id:editId};}else state.questions.push(r.valid[0]);persist();closeModal();go('bank');toast('Question saved.');
+ }else{
+  const submitter=e.submitter; if(submitter)submitter.disabled=true;
+  try{
+   const u=await cloud.signIn(fd.get('email'),fd.get('password'),submitter?.value==='signup');
+   render();toast(u?'Signed in. Use Sync now to combine your workspace.':'Check your email to confirm your account, then sign in.');
+  }finally{if(submitter)submitter.disabled=false;}
+ }
+ }catch(err){toast(err.message||'Request failed.');}
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(modal)closeModal();else if(menu)document.querySelector('[data-action="menu"]')?.click();}
+ if(modal&&e.key==='Tab'){
+  const all=[...overlay.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href]')];
+  if(!all.length)return;
+  if(e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all.at(-1).focus();}
+  else if(!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus();}
+ }
+});
+function expire(){
+ let changed=false;
+ for(const a of active())if(a.deadline&&Date.now()>=a.deadline){a.status='completed';a.completed=a.deadline;a.updated_at=stamp();changed=true;}
+ if(changed)persist();return changed;
+}
+window.addEventListener('hashchange',()=>{closeModal();listPage=0;expire();render();window.scrollTo(0,0);});
+setInterval(()=>{
+ if(expire()){
+  if(route==='assessment'&&attempts().find(a=>a.id===activeId)?.status==='completed'){closeModal();go('review/'+activeId);}else if(route==='history'||route==='dashboard')render();
+ }
+ if(route==='assessment'){
+  const a=attempts().find(x=>x.id===activeId), t=document.querySelector('#timer b');
+  if(a?.deadline&&t)t.textContent=timeLeft(a.deadline);
+ }
+},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&expire()){if(route==='assessment'&&attempts().find(a=>a.id===activeId)?.status==='completed')go('review/'+activeId);else render();}});
+expire();render();
+if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
