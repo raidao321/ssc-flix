@@ -297,7 +297,10 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
 .management-summary span{margin-right:12px}
 .management-summary strong{color:var(--ink)}
 .management-summary .btn:first-of-type{margin-left:auto}
-.management-toolbar{margin-bottom:12px}
+.management-toolbar{margin-bottom:0}
+.btn.filter-toggle{display:none}
+.bank-options{display:contents}
+.bank-heading{flex-wrap:wrap}
 .management-toolbar>span{color:var(--muted);font-size:14px;margin-right:4px}
 @media(max-width:600px){.management-summary .btn:first-of-type{margin-left:0}.management-toolbar .btn{font-size:13px;padding:8px 10px}}
 .branch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
@@ -476,8 +479,19 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
  .management-summary{gap:7px 12px;padding:13px;font-size:13px}
  .management-summary span{margin:0}
  .management-summary .btn{font-size:12px;padding:8px;flex:1 1 auto}
- .panel.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:13px}
- .filters .search-field{grid-column:1/-1}
+ .page-heading{align-items:stretch;flex-wrap:nowrap}
+ .panel.filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:12px}
+ .btn.filter-toggle{display:inline-flex;align-self:end;min-height:44px;padding:8px 10px;font-size:13px}
+ .filters .search-field input{font-size:16px}
+ .bank-options{display:none}
+ .bank-options.expanded{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .management-summary .btn{min-height:42px}
+ .filters .field select{font-size:15px}
+ .group-card .collection-icon{display:none}
+ .group-card .card-actions{width:100%}
+ .group-card .card-actions .btn{flex:1}
+ .chapter-filters{margin-bottom:12px}
+ .heading-actions .btn{min-height:44px}
  .filters .check-line{font-size:12px;gap:4px}
  .filters .btn{padding:6px;justify-self:end}
  .question-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px}
@@ -518,5 +532,6 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
  .test-screen .timer{padding:5px 7px}
  .section-head .btn{font-size:12px;padding:6px}
  .management-summary .btn{padding:7px}
+ .filter-toggle svg{display:none}
 }
 @media(hover:hover){.option:not(.chosen):hover{border-color:var(--accent)}}

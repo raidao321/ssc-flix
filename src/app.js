@@ -11,7 +11,7 @@ function load(){
   try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
   return {questions:demoQuestions(),attempts:[],name:'My workspace'};
 }
-let managedSelection=new Set(), reviewOnly=false;
+let managedSelection=new Set(), reviewOnly=false, bankExpanded=false;
 let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0, previewPage=0;
 let pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''}, sectionScope='paper';
 const prefs=()=>state.prefs||{lang:'en',goal:25};
@@ -110,6 +110,7 @@ function dashboard(){
  ${progressPanel(history,stats)}
  ${qs.some(q=>q.demo)?'<p class="footnote">Demo questions are included. <a href="#management">Manage questions</a></p>':''}`;
 }
+const quantity=(n,label='question')=>n+' '+label+(n===1?'':'s');
 function unique(key,qs=questions()){return [...new Set(qs.map(q=>key==='year'?questionYear(q):q[key]).filter(Boolean))].sort();}
 function selectField(id,label,values,value,placeholder='All'){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>${values.map(v=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
@@ -119,21 +120,24 @@ function matching(){
 }
 function resetBank(){
  filters={search:'',exam:'',subject:'',chapter:'',year:''};
- managedSelection.clear();reviewOnly=false;listPage=0;
+ managedSelection.clear();reviewOnly=false;bankExpanded=false;listPage=0;
 }
 function bank(){
  const f=filters;
+ const activeFilters=[f.exam,f.year,f.subject,f.chapter,reviewOnly].filter(Boolean).length;
  const actions=btn('Add question','add','secondary','plus')+btn('Import questions','import','primary','upload');
  const total=questions().length, pending=questions().filter(q=>q.classificationReview).length;
  return `${heading('CONTENT MANAGEMENT','Question Management','Edit the questions shared by your tests.',actions)}
  <div class="management-summary"><span><strong>${total}</strong> Questions</span><span><strong>${pending}</strong> Labels to review</span>
  <button class="btn secondary" data-action="export-questions">Export questions</button>
  ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>
- <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
+ <div class="panel filters"><label class="field search-field"><span>Search</span><input type="search" id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
+ <button class="btn secondary filter-toggle" data-action="toggle-bank" aria-expanded="${bankExpanded}" aria-controls="bank-options">${icon('sliders',16)} Filters${activeFilters?' ('+activeFilters+')':''}</button>
+ <div id="bank-options" class="bank-options ${bankExpanded?'expanded':''}">
  ${targetExam()?'':selectField('exam','Exam',unique('exam'),f.exam)}${selectField('year','Year',unique('year').reverse(),f.year)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
- <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label>${btn('Reset filters','reset-bank','ghost')}</div>
- <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2></div>
- <div id="management-toolbar" class="management-toolbar"></div><div id="question-list"></div>`;
+ <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label>${btn('Reset filters','reset-bank','ghost')}</div></div>
+ <div class="section-head bank-heading"><h2>Questions <span class="count" id="result-count"></span></h2>
+ <div id="management-toolbar" class="management-toolbar"></div></div><div id="question-list"></div>`;
 }
 function managementToolbar(){
  const el=document.querySelector('#management-toolbar');if(!el||route!=='management')return;
@@ -181,10 +185,10 @@ function chapterCatalogue(){
  const years=unique('year').sort().reverse(),groups=chapterGroups(chapterYear),branches=[['maths','Maths'],['reasoning','Reasoning'],['english','English'],['gk','GK']];
  if(!chapterBranch)return `${heading('CHAPTER TESTS','Choose a subject','Pick a section to browse its chapter tests.')}
  <div class="chapter-filters">${chapterYearFilter(years)}</div>
- <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key,22)}</span><strong>${label}</strong><span>${rows.length} chapter tests · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><span class="collection-icon">${icon('bank')}</span><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
+ <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key,22)}</span><strong>${label}</strong><span>${quantity(rows.length,'chapter test')} · ${quantity(count)}</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><span class="collection-icon">${icon('bank')}</span><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
  const label=branches.find(([key])=>key===chapterBranch)?.[1]||'Other',list=groups.filter(g=>chapterBranchOf(g.parts[1])===chapterBranch);
  return `${heading('CHAPTER TESTS',label,'Choose a chapter to practice.',btn('All subjects','chapter-branch:all','secondary'))}<div class="chapter-filters">${chapterYearFilter(years)}</div>
- <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span>${g.year?`<span>${esc(g.year)}</span>`:''}</div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="chapter-group:${encodeURIComponent(g.key)}:practice">Practice</button><button class="btn secondary" data-action="chapter-group:${encodeURIComponent(g.key)}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
+ <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span>${g.year?`<span>${esc(g.year)}</span>`:''}</div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${quantity(g.questions.length)}</p><div class="card-actions"><button class="btn primary" data-action="chapter-group:${encodeURIComponent(g.key)}:practice">Practice</button><button class="btn secondary" data-action="chapter-group:${encodeURIComponent(g.key)}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
 }
 function pyqSelect(id,label,options,value,placeholder){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>
@@ -232,7 +236,7 @@ function pyqCatalogue(){
    const positive=result?.positive??2, score=result?summary(result):null;
    return `<article class="pyq-card">
     <div class="pyq-meta">${esc([g.exam,g.year,g.tier,displayKind==='subject'?'Across papers':dateShiftLabel(g)!=='Unspecified'?dateShiftLabel(g):''].filter(Boolean).join(' · '))}</div>
-    <h2>${esc(g.subject)}</h2><p class="pyq-stats">${g.questions.length} question${g.questions.length===1?'':'s'} · ${minutes} min · ${Number((g.questions.length*positive).toFixed(2))} marks</p>
+    <h2>${esc(g.subject)}</h2><p class="pyq-stats">${quantity(g.questions.length)} · ${minutes} min · ${Number((g.questions.length*positive).toFixed(2))} marks</p>
     ${kind==='full'&&g.subjects.length<2?'<p class="muted">Single-subject import</p>':''}
     ${result?`<p class="pyq-completed">✓ Completed · ${score.score} / ${score.maximum} · ${score.accuracy==null?'—':score.accuracy+'%'} accuracy${result.deadline&&result.completed===result.deadline?' · Time expired':''}</p>`:''}
     <div class="pyq-actions">${result?
@@ -245,8 +249,8 @@ function pyqDetails(kind,index,retry=false){
  if(retry){configure(g.questions,'Retry · '+paperTitle(g),'exam',{minutes:kind==='full'?60:15});return;}
  const result=matchingAttempt(g,attempts());
  openModal('PYQ details',`<div class="stack"><h3>${esc(paperTitle(g))}</h3>
- <p class="muted">${g.questions.length} questions · ${g.subjects.length} subjects</p>
- <div class="metric-list">${g.subjects.map(subject=>`<div><span>${esc(subject)}</span><strong>${g.questions.filter(q=>q.subject===subject).length} questions</strong></div>`).join('')}</div>
+ <p class="muted">${quantity(g.questions.length)} · ${quantity(g.subjects.length,'subject')}</p>
+ <div class="metric-list">${g.subjects.map(subject=>`<div><span>${esc(subject)}</span><strong>${quantity(g.questions.filter(q=>q.subject===subject).length)}</strong></div>`).join('')}</div>
  <p class="muted">Exam mode starts with an editable ${kind==='full'?'60':'15'}-minute limit and 2 marks per correct answer. Check the paper coverage and adjust the settings before starting.</p>
  <div class="card-actions">${btn(result?'Reattempt exam':'Start exam','pyq-start:'+kind+':'+index+':exam','primary','play')}
  ${btn('Practice','pyq-start:'+kind+':'+index+':practice')}</div></div>`);
@@ -272,7 +276,7 @@ function renderQuotas(exam,year=''){
 function historyPage(){
  const list=attempts().slice().sort((a,b)=>b.started-a.started);
  return `${heading('ACTIVITY','Test history','Resume active tests and review completed attempts.')}
- ${list.length?`<div class="question-list">${list.map(a=>{const s=scoreAttempt(a);return `<article class="history-row"><div><div class="tags"><span>${a.mode==='exam'?'Exam':'Practice'}</span><span>${a.status==='active'?'In progress':'Completed'}</span></div><h3>${esc(a.title)}</h3><small>${new Date(a.started).toLocaleString()} · ${a.questions.length} questions ${a.status==='completed'?' · Score '+s.score:''}</small></div><div class="card-actions"><button class="btn secondary" data-action="${a.status==='active'?'resume':'review'}:${a.id}">${a.status==='active'?'Resume':'Review'}</button><button class="icon-btn" data-action="delete-a:${a.id}" aria-label="Delete attempt">${icon('close',17)}</button></div></article>`;}).join('')}</div>`:empty('No attempts yet','Your test results will appear here.',btn('Explore tests','go:pyqs','primary','arrow'))}`;
+ ${list.length?`<div class="question-list">${list.map(a=>{const s=scoreAttempt(a);return `<article class="history-row"><div><div class="tags"><span>${a.mode==='exam'?'Exam':'Practice'}</span><span>${a.status==='active'?'In progress':'Completed'}</span></div><h3>${esc(a.title)}</h3><small>${new Date(a.started).toLocaleString()} · ${quantity(a.questions.length)} ${a.status==='completed'?' · Score '+s.score:''}</small></div><div class="card-actions"><button class="btn secondary" data-action="${a.status==='active'?'resume':'review'}:${a.id}">${a.status==='active'?'Resume':'Review'}</button><button class="icon-btn" data-action="delete-a:${a.id}" aria-label="Delete attempt">${icon('close',17)}</button></div></article>`;}).join('')}</div>`:empty('No attempts yet','Your test results will appear here.',btn('Explore tests','go:pyqs','primary','arrow'))}`;
 }
 function settings(){
  const u=cloud.currentUser();
@@ -385,7 +389,7 @@ function closeModal(){
 function configure(qs,title,mode,defaults={}){
  if(!qs.length){toast('Select at least one question.');return;}
  openModal('Test settings',`<form id="test-form" class="stack">
- <p class="muted">${qs.length} questions · ${esc(title)}</p>
+ <p class="muted">${quantity(qs.length)} · ${esc(title)}</p>
  <label class="field"><span>Test name</span><input name="title" value="${esc(title)}" required maxlength="120"></label>
  <label class="field"><span>Mode</span><select name="mode"><option value="practice" ${mode==='practice'?'selected':''}>Practice with explanations</option><option value="exam" ${mode==='exam'?'selected':''}>Timed exam</option></select></label>
  <div class="stack exam-settings" ${mode==='exam'?'':'hidden'}>
@@ -489,6 +493,10 @@ document.addEventListener('click',async e=>{
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
+ case 'toggle-bank':
+  bankExpanded=!bankExpanded;
+  document.querySelector('#bank-options').classList.toggle('expanded',bankExpanded);
+  target.setAttribute('aria-expanded',String(bankExpanded));break;
  case 'reset-bank':resetBank();render();break;
  case 'theme':setPref('theme',document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme();render();break;
  case 'menu':{
