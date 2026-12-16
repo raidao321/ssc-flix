@@ -21,7 +21,7 @@ function applyTheme(){
  if(document.documentElement)document.documentElement.dataset.theme=resolved;
 }
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
-let chapterBranch='', state=load(), route='', menu=false, modal=null, filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
+let chapterBranch='', chapterYear='', state=load(), route='', menu=false, modal=null, filters={search:'',exam:'',subject:'',chapter:'',year:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const icons={
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -93,7 +93,7 @@ function selectField(id,label,values,value,placeholder='All'){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>${values.map(v=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
 }
 function matching(){
- return questions().filter(q=>(route!=='management'||!reviewOnly||q.classificationReview)&&(!filters.exam||q.exam===filters.exam)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ return questions().filter(q=>(route!=='management'||!reviewOnly||q.classificationReview)&&(!filters.exam||q.exam===filters.exam)&&(!filters.year||q.year===filters.year)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
 }
 function bank(){
  const f=filters;
@@ -104,7 +104,7 @@ function bank(){
  <button class="btn secondary" data-action="export-questions">Export questions</button>
  ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>
  <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
- ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
+ ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('year','Year',unique('year'),f.year)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
  <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label></div>
  <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2></div>
  <div id="management-toolbar" class="management-toolbar"></div><div id="question-list"></div>`;
@@ -138,13 +138,25 @@ function chapterBranchOf(subject){
  if(/general awareness|general knowledge|\bgk\b|\bgs\b/.test(value))return 'gk';
  return 'other';
 }
+function chapterGroups(year=''){
+ const groups=new Map();
+ for(const q of questions()){
+  if(year&&q.year!==year)continue;
+  const parts=[q.exam,q.subject,q.chapter],key=JSON.stringify([...parts,q.year||'']);
+  if(!groups.has(key))groups.set(key,{key,parts,year:q.year||'',questions:[]});
+  groups.get(key).questions.push(q);
+ }
+ return [...groups.values()].sort((a,b)=>b.year.localeCompare(a.year)||a.parts.join().localeCompare(b.parts.join()));
+}
+function chapterYearFilter(years){return `<label class="field chapter-year-filter"><span>Year</span><select id="chapter-year"><option value="">All years</option>${years.map(y=>`<option value="${esc(y)}" ${y===chapterYear?'selected':''}>${esc(y)}</option>`).join('')}</select></label>`;}
 function chapterCatalogue(){
- const groups=groupQuestions(questions(),'chapter'), branches=[['maths','Maths'],['reasoning','Reasoning'],['english','English'],['gk','GK']];
+ const years=unique('year').sort().reverse(),groups=chapterGroups(chapterYear),branches=[['maths','Maths'],['reasoning','Reasoning'],['english','English'],['gk','GK']];
  if(!chapterBranch)return `${heading('CHAPTER TESTS','Choose a subject','Pick a section to browse its chapter tests.')}
- <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key==='maths'?'chapter':key==='gk'?'bank':'layers',24)}</span><strong>${label}</strong><span>${rows.length} chapters · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
+ <div class="chapter-filters">${chapterYearFilter(years)}</div>
+ <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key==='maths'?'chapter':key==='gk'?'bank':'layers',24)}</span><strong>${label}</strong><span>${rows.length} chapter tests · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
  const label=branches.find(([key])=>key===chapterBranch)?.[1]||'Other',list=groups.map((g,i)=>({...g,index:i})).filter(g=>chapterBranchOf(g.parts[1])===chapterBranch);
- return `${heading('CHAPTER TESTS',label,'Choose a chapter to practice.',btn('All subjects','chapter-branch:all','secondary'))}
- <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span></div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="group:chapter:${g.index}:practice">Practice</button><button class="btn secondary" data-action="group:chapter:${g.index}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
+ return `${heading('CHAPTER TESTS',label,'Choose a chapter to practice.',btn('All subjects','chapter-branch:all','secondary'))}<div class="chapter-filters">${chapterYearFilter(years)}</div>
+ <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span>${g.year?`<span>${esc(g.year)}</span>`:''}</div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="chapter-group:${encodeURIComponent(g.key)}:practice">Practice</button><button class="btn secondary" data-action="chapter-group:${encodeURIComponent(g.key)}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
 }
 function pyqSelect(id,label,options,value,placeholder){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>
@@ -210,14 +222,16 @@ function fullBuilder(){
  if(!exams.length){toast('Import questions first.');return;}
  openModal('Build a full test',`<form id="full-form" class="stack"><p class="muted">Sample questions from at least two subjects. Set each subject’s question count, or use 0 to exclude it.</p>
  <label class="field"><span>Exam</span><select id="full-exam" name="exam">${exams.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></label>
+ <label class="field"><span>Year</span><select id="full-year" name="year"><option value="">All years</option>${unique('year',questions().filter(q=>q.exam===exams[0])).sort().reverse().map(y=>`<option value="${esc(y)}">${esc(y)}</option>`).join('')}</select></label>
  <div id="full-quotas"></div><button class="btn primary">Configure test</button></form>`);
- renderQuotas(exams[0]);
+ renderQuotas(exams[0],'');
 }
-function renderQuotas(exam){
+function renderQuotas(exam,year=''){
  const el=document.querySelector('#full-quotas');if(!el)return;
- const subjects=unique('subject',questions().filter(q=>q.exam===exam));
+ const pool=questions().filter(q=>q.exam===exam&&(!year||q.year===year));
+ const subjects=unique('subject',pool);
  el.innerHTML=subjects.map((subject,i)=>{
-  const n=questions().filter(q=>q.exam===exam&&q.subject===subject).length;
+  const n=pool.filter(q=>q.subject===subject).length;
   return `<label class="field quota"><span>${esc(subject)} · ${n} available</span><input name="quota-${i}" data-subject="${esc(subject)}" type="number" min="0" max="${n}" value="${Math.min(25,n)}" required></label>`;
  }).join('');
 }
@@ -401,6 +415,7 @@ document.addEventListener('click',async e=>{
  case 'account':go('settings');break;
  case 'close':closeModal();break;
  case 'chapter-branch':chapterBranch=args[0]==='all'?'':args[0];render();break;
+ case 'chapter-group':{const key=decodeURIComponent(args[0]),g=chapterGroups(chapterYear).find(x=>x.key===key);if(g)configure(g.questions,g.parts.filter(Boolean).join(' · ')+(g.year?' · '+g.year:''),args[1]);break;}
  case 'manage-select':for(const q of matching())managedSelection.add(q.id);renderList();break;
  case 'manage-clear':managedSelection.clear();renderList();break;
  case 'manage-edit':{
@@ -480,7 +495,7 @@ document.addEventListener('click',async e=>{
   openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
  case 'confirm-demo':{const ids=new Set(questions().filter(q=>q.demo).map(q=>q.id));state.questions=state.questions.filter(q=>!ids.has(q.id));}persist();closeModal();render();toast('Demo questions removed.');break;
  case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
- case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};managedSelection.clear();filters={search:'',exam:'',subject:'',chapter:''};persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
+ case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};managedSelection.clear();filters={search:'',exam:'',subject:'',chapter:'',year:''};chapterYear='';chapterBranch='';persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
  case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
  case 'sync':{
   if(syncBusy)break;
@@ -518,7 +533,7 @@ document.addEventListener('change',async e=>{
  if(t.id==='target-exam'){
   flushTiming();setPref('targetExam',t.value);
   pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''};
-  filters={search:'',exam:'',subject:'',chapter:''};managedSelection.clear();reviewOnly=false;listPage=0;
+  filters={search:'',exam:'',subject:'',chapter:'',year:''};chapterYear='';chapterBranch='';managedSelection.clear();reviewOnly=false;listPage=0;
   closeModal();
   if(route==='assessment'||route==='review')go('dashboard');else render();
   return;
@@ -530,7 +545,13 @@ document.addEventListener('change',async e=>{
   if(key==='tier'){pyqFilters.dateShift='';pyqFilters.subject='';}
   render();return;
  }
- if(t.id==='full-exam'){renderQuotas(t.value);return;}
+ if(t.id==='chapter-year'){chapterYear=t.value;render();return;}
+ if(t.id==='full-exam'){
+  const years=unique('year',questions().filter(q=>q.exam===t.value)).sort().reverse();
+  const yearSelect=document.querySelector('#full-year');yearSelect.innerHTML=`<option value="">All years</option>${years.map(y=>`<option value="${esc(y)}">${esc(y)}</option>`).join('')}`;
+  renderQuotas(t.value,'');return;
+ }
+ if(t.id==='full-year'){renderQuotas(document.querySelector('#full-exam').value,t.value);return;}
  if(t.id==='preset'){
   const form=t.closest('form'), presets={cgl:[60,2,0.5,15],chsl:[60,2,0.5,15],gd:[60,2,0.25,15]};
   const v=presets[t.value];if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';}return;
@@ -568,9 +589,10 @@ const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-f
  }
  if(form.id==='full-form'){
   const quotas=[...form.querySelectorAll('[data-subject]')].map(input=>({subject:input.dataset.subject,count:Number(input.value)}));
-  const result=buildFullTest(questions(),fd.get('exam'),quotas);
+  const year=fd.get('year'),pool=questions().filter(q=>q.exam===fd.get('exam')&&(!year||q.year===year));
+  const result=buildFullTest(pool,fd.get('exam'),quotas);
   if(result.error)throw Error(result.error);
-  configure(result.questions,'Full test · '+fd.get('exam'),'exam',{minutes:60});return;
+  configure(result.questions,'Full test · '+fd.get('exam')+(year?' · '+year:''),'exam',{minutes:60});return;
  }
  if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));setPref('theme',fd.get('theme')||'dark');applyTheme();toast('Preferences saved.');return;}
  if(form.id==='test-form'){

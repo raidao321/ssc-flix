@@ -9,9 +9,9 @@ export function pyqGroups(questions,kind='full'){
  for(const q of questions){
   const m=paperMeta(q), subject=clean(q.subject);
   if((kind==='sectional'||kind==='subject')&&!subject)continue;
-  const parts=kind==='subject'?[m.exam,subject]:[m.exam,m.year,m.tier,m.date,m.shift,...(kind==='sectional'?[subject]:[])];
+  const parts=kind==='subject'?[m.exam,m.year,subject]:[m.exam,m.year,m.tier,m.date,m.shift,...(kind==='sectional'?[subject]:[])];
   const key=JSON.stringify(parts);
-  if(!groups.has(key))groups.set(key,{key,...m,...(kind==='subject'?{year:'',tier:'',date:'',shift:''}:{}),subject:kind==='sectional'||kind==='subject'?subject:'',questions:[],subjects:[]});
+  if(!groups.has(key))groups.set(key,{key,...m,...(kind==='subject'?{tier:'',date:'',shift:''}:{}),subject:kind==='sectional'||kind==='subject'?subject:'',questions:[],subjects:[]});
   const g=groups.get(key);g.questions.push(q);if(subject&&!g.subjects.includes(subject))g.subjects.push(subject);
  }
  return [...groups.values()].sort((a,b)=>b.year.localeCompare(a.year)||b.date.localeCompare(a.date)||a.exam.localeCompare(b.exam)||a.tier.localeCompare(b.tier)||a.shift.localeCompare(b.shift)||a.subject.localeCompare(b.subject));

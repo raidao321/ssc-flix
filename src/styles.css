@@ -283,6 +283,9 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
 .management-toolbar>span{color:var(--muted);font-size:14px;margin-right:4px}
 @media(max-width:600px){.management-summary .btn:first-of-type{margin-left:0}.management-toolbar .btn{font-size:13px;padding:8px 10px}}
 .branch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.chapter-filters{display:flex;justify-content:flex-end;margin-bottom:16px}
+.chapter-year-filter{min-width:170px}
+.chapter-year-filter select{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:10px 14px;min-height:44px}
 .branch-card{min-height:145px;padding:20px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left}
 .branch-card:hover{border-color:var(--accent);background:var(--soft)}
 .branch-card strong{font-size:20px}.branch-card>span:nth-last-child(2){color:var(--muted);font-size:14px}
@@ -301,6 +304,7 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
 .test-screen .palette h3{font-size:15px}.test-screen .palette p{font-size:13px}
 .test-screen .review-row h3{font-size:15px;line-height:1.45}
 @media(max-width:760px){
+ .chapter-filters{justify-content:stretch}.chapter-year-filter{width:100%;min-width:0}.chapter-year-filter select{width:100%}
  .branch-grid{grid-template-columns:1fr;gap:10px}
  .branch-card{min-height:122px;padding:16px}
  .test-screen .exam-panel{padding:14px}

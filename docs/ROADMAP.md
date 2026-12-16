@@ -78,8 +78,9 @@ A personal SSC preparation workspace that turns structured PYQs into reusable se
 ## Phase 9 · Exam catalogue and management — implemented
 
 - Browse sectional PYQs by paper or pool a subject across filtered papers.
-- Filter tests by target exam, year, tier and date/shift.
-- Group chapter tests under Maths, Reasoning, English and GK.
+- Filter sectional PYQs by target exam, year, tier and date/shift; filter chapter tests by year.
+- Group chapter tests under Maths, Reasoning, English and GK, reusing the shared question records.
+- Build year-scoped full tests by sampling the selected exam and year across subjects.
 - Apply a saved target exam to the dashboard, catalogues, question manager, history and statistics.
 - Centralize question imports, editing and bulk management.
 - Tune practice and exam screen typography for desktop and mobile layouts.

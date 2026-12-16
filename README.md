@@ -5,7 +5,7 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 ## Features
 
 - Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection. Numbered PDFs support inline answers or a trailing numbered Answer Key.
-- Browse sectional PYQs, with exam, year, tier and date/shift filters. Chapter tests are grouped under Maths, Reasoning, English and GK.
+- Browse sectional PYQs, with exam, year, tier and date/shift filters. Chapter tests are grouped under Maths, Reasoning, English and GK, with a year filter.
 - Practice with immediate explanations or take a timed exam with configurable marks and penalties.
 - Shuffle questions, mark for review and resume saved attempts.
 - Review scores and answer explanations, manage questions and export a local backup.
@@ -23,7 +23,9 @@ The Target exam selector is available in the header on every page. Select SSC GD
 
 ## One paper, linked tests
 
-Import a shift once. Each question is stored once with a stable ID. PYQs groups it by exam, year, tier, date, shift and subject. Chapter tests groups it by chapter under a main subject branch. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
+Import a paper or question set once. Each question is stored once with a stable ID and reused by every catalogue. PYQs groups it by exam, year, tier, date, shift and subject; choose the year to isolate a set such as SSC CHSL 2025 Maths. Chapter tests group the same questions by chapter under Maths, Reasoning, English and GK, and the Year filter keeps questions from other years out of the test. The full-test builder also filters by exam and year before sampling across subjects. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
+
+To import a complete year-and-subject set, give every question the same `exam` and `year` values (for example `SSC CHSL` and `2025`), set its subject to `Mathematics` or `Quantitative Aptitude`, and provide its correct `chapter`. The app stores the question once; PYQ, chapter and full-test catalogues draw from that shared bank. Sectional PYQs can pool a subject across the matching papers within the selected year, or be narrowed to a paper and shift.
 
 For a mixed PDF, enter the exam and paper details and leave subject and chapter blank. The importer suggests labels using local keyword rules. Review the suggestions and correct them in the paginated preview. Unrecognized questions are labelled Unclassified until edited. PDF layout and answer keys must be readable as text. Scanned PDFs need OCR beforehand. Cloud changes use **Settings → Sync now** across devices.
 
@@ -125,4 +127,4 @@ Question timing measures time with the test visible. Older attempts have no timi
 
 ## Sectional tests and full mocks
 
-The PYQ page lists subject sections from imported papers. Open a card to choose practice or a timed exam. **Build full test** creates a mixed mock by sampling across subjects from the selected exam. Full shift papers are not listed as a separate test type.
+The PYQ page lists subject sections from imported papers. Open a card to choose practice or a timed exam. **Build full test** creates a mixed mock by sampling across subjects from the selected exam and optional year. Full shift papers are not listed as a separate test type.
