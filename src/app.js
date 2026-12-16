@@ -3,7 +3,7 @@ import {uid,stamp,escapeHTML as esc,signature,validateImport,groupQuestions,scor
 import * as cloud from './cloud.js';
 import {buildFullTest} from './catalog.js';
 import {pyqGroups,filterPyqs,dateShiftKey,dateShiftLabel,paperTitle,matchingAttempt} from './pyq.js';
-import {summary,notebook,localized,nextSection,advanceClock} from './insights.js';
+import {progress,summary,notebook,localized,nextSection,advanceClock} from './insights.js';
 import {progressPanel,resultPanel,reviewRows,notebookPanel} from './study-ui.js';
 
 const STORAGE='testbank.workspace.v1';
@@ -24,6 +24,14 @@ const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let chapterBranch='', chapterYear='', state=load(), route='', menu=false, modal=null, filters={search:'',exam:'',subject:'',chapter:'',year:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const icons={
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+ moon:'<path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/>',
+ star:'<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9Z"/>',
+ edit:'<path d="m16 4 4 4M4 20l4-1L21 6l-4-4L4 15Z"/>',
+ maths:'<path d="M3 7h8M7 3v8M14 7h7M4 15l6 6m-6 0 6-6m4 2h7m-7 3h7"/>',
+ reasoning:'<path d="M12 3 3 8l9 5 9-5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+ gk:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+ english:'<path d="M3 19 9 5l6 14m-10-5h8m3-3c6-3 5 2 5 8m0-5c-8 0-5 8 0 4"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
  bank:'<path d="M4 5h6a3 3 0 0 1 3 3v12a4 4 0 0 0-4-2H4zM20 5h-4a3 3 0 0 0-3 3v12a4 4 0 0 1 4-2h3z"/>',
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>',
@@ -48,70 +56,89 @@ const targetExam=()=>prefs().targetExam||'';
 const allQuestions=()=>state.questions.filter(q=>!q.deleted);
 const allAttempts=()=>state.attempts.filter(a=>!a.deleted);
 const questions=()=>scopedQuestions(state.questions,targetExam());
+const questionYear=q=>String(q.year||(/^\d{4}-\d{2}-\d{2}/.test(q.date)?q.date.slice(0,4):''));
 const attempts=()=>scopedAttempts(state.attempts,targetExam());
 const active=()=>attempts().filter(a=>a.status==='active');
-function persist(){try{localStorage.setItem(STORAGE,JSON.stringify(state));}catch{toast('Storage is full. Export your workspace in Settings.');}}
+function persist(){
+ try{localStorage.setItem(STORAGE,JSON.stringify(state));return true;}
+ catch{toast('Could not save on this device. Export a backup in Settings and free up space.');return false;}
+}
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('visible'),3500);}
 const btn=(label,action,kind='secondary',ic='')=>`<button class="btn ${kind}" data-action="${action}">${ic?icon(ic,17):''}${label}</button>`;
 const empty=(title,desc,action='')=>`<div class="empty"><div class="empty-icon">${icon('bank',24)}</div><h3>${title}</h3><p>${desc}</p>${action}</div>`;
 const heading=(eyebrow,title,desc,actions='')=>`<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p></div><div class="heading-actions">${actions}</div></div>`;
 function shell(content){
- const title=nav.find(n=>n[0]===route)?.[2]||'Assessment';
+ const title=nav.find(n=>n[0]===route)?.[2]||(route==='review'?'Results':'Assessment');
+ const dark=document.documentElement?.dataset?.theme==='dark';
+ const inTest=route==='assessment'&&!!activeId;
+ const mobileLinks=nav.slice(0,4).map(([id,ic],i)=>`<a href="#${id}" ${id===route?'aria-current="page"':''}>${icon(ic)}${['Home','PYQs','Chapters','History'][i]}</a>`).join('');
  const user=cloud.currentUser();
- app.innerHTML=`<div class="layout">
- <aside class="sidebar ${menu?'open':''}">
+ app.innerHTML=`<div class="layout ${inTest?'taking-test':''}">
+ <aside id="navigation" class="sidebar ${menu?'open':''}">
  <a class="brand" href="#dashboard"><span class="brand-mark">T<span>.</span></span><span>Testbank<small>SSC workspace</small></span></a>
+ <button class="icon-btn drawer-close" data-action="menu" aria-label="Close navigation">${icon('close')}</button>
  <div class="nav-label">WORKSPACE</div><nav>${nav.map(([id,ic,label],i)=>`${id==='history'?'<div class="nav-label second">ACTIVITY</div>':id==='management'?'<div class="nav-label second">MANAGE</div>':''}<a href="#${id}" class="nav-item ${route===id?'current':''}" ${route===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('')}</nav>
  <div class="side-bottom"><span class="status-dot"></span><div>Personal workspace<small>Saved on this device</small></div></div>
  </aside>
  ${menu?'<button class="scrim" data-action="menu" aria-label="Close navigation"></button>':''}
- <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><div class="target-exam"><label for="target-exam">Target exam</label><select id="target-exam"><option value="">All exams</option>${examOptions(allQuestions(),targetExam()).map(x=>`<option value="${esc(x)}" ${x===targetExam()?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+ <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation" aria-controls="navigation" aria-expanded="${menu}">${icon('menu')}</button><div class="target-exam"><label for="target-exam">Target exam</label><select id="target-exam"><option value="">All exams</option>${examOptions(allQuestions(),targetExam()).map(x=>`<option value="${esc(x)}" ${x===targetExam()?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
  <span class="breadcrumb">Workspace <span>/</span> <strong>${esc(title)}</strong></span>
- <button class="account" data-action="account"><span class="avatar">${user?esc((user.email||'U')[0].toUpperCase()):'W'}</span><span>${user?'Account':'Local workspace'}</span></button></header>
- <main id="main" class="${route==='assessment'||route==='review'?'test-screen':''}">${content}</main></div></div>`;
+ <button class="icon-btn theme-toggle" data-action="theme" aria-label="Switch to ${dark?'light':'dark'} mode">${icon(dark?'sun':'moon',19)}</button>
+ <button class="account" data-action="account" aria-label="Account settings"><span class="avatar">${user?esc((user.email||'U')[0].toUpperCase()):'W'}</span><span>${user?'Account':'Local workspace'}</span></button></header>
+ <main id="main" class="${route==='assessment'||route==='review'?'test-screen':''}">${content}</main></div>
+ ${inTest?'':`<nav class="bottom-nav" aria-label="Quick navigation">${mobileLinks}<button data-action="menu" aria-controls="navigation" aria-expanded="${menu}">${icon('menu')}More</button></nav>`}</div>`;
 }
 function dashboard(){
- const qs=questions(), done=attempts().filter(a=>a.status==='completed'), last=active()[0];
- const shifts=pyqGroups(qs,'full').length, chapters=groupQuestions(qs,'chapter').length;
- const total=done.reduce((n,a)=>{const s=scoreAttempt(a);return {correct:n.correct+s.correct,answered:n.answered+s.correct+s.wrong};},{correct:0,answered:0});
- const avg=total.answered?Math.round(100*total.correct/total.answered):null;
- return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.')}
- <section class="hero"><div class="hero-copy"><div class="hero-kicker"><span></span> STUDY WORKSPACE</div>
- <h2>${last?'Pick up where you left off':'Build your next practice session'}</h2>
- <p>${last?'Your active test is saved on this device. Resume when you are ready.':'Organize previous-year questions into focused tests and track your progress.'}</p>
- ${last?btn('Resume test','resume:'+last.id,'light','play'):btn('Start a test','go:pyqs','light','play')}</div>
- <div class="hero-art" aria-hidden="true"><div class="art-sheet back"></div><div class="art-sheet front"><i></i><i></i><i></i><i></i></div><div class="art-badge">${icon('check',24)}</div></div></section>
- <div class="section-head"><h2>Workspace at a glance</h2></div>
- <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'PYQ papers'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
+ const qs=questions(), history=attempts(), stats=progress(history), last=active().sort((a,b)=>b.started-a.started)[0];
+ const total=stats.subjects.reduce((n,x)=>n+x.correct+x.wrong,0);
+ const correct=stats.subjects.reduce((n,x)=>n+x.correct,0);
+ const avg=total?Math.round(100*correct/total)+'%':'—';
+ const goal=prefs().goal||25, rate=Math.min(100,100*stats.today/goal);
+ const date=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+ const counters=[['bank',qs.length,'Questions','management'],['layers',pyqGroups(qs,'sectional').length,'Sectional tests','pyqs'],['chapter',chapterGroups().length,'Chapter tests','chapters'],['check',avg,'Avg. accuracy','history']];
+ const collections=[['layers','Sectional PYQs','Choose a year, paper or shift.','pyqs'],['chapter','Chapter tests','Focus on one subject and topic.','chapters']];
+ return `<div class="overview-title"><h1>Overview</h1><span>${date}</span></div>
+ <section class="hero">
+ <div class="hero-copy"><div class="hero-kicker">${last?'IN PROGRESS':esc(targetExam()||'All exams')}</div>
+ <h2>${last?esc(last.title):qs.length?'Choose your practice':'Start your question bank'}</h2>
+ <p>${last?last.answers.filter(x=>x!=null).length+' of '+last.questions.length+' answered · '+(last.deadline?'Timer running':'Practice'):qs.length?stats.streak+' day streak · '+stats.done.length+(stats.done.length===1?' test completed':' tests completed'):'Add questions to create sectional and chapter tests.'}</p>
+ ${last?btn('Resume test','resume:'+last.id,'light','play'):qs.length?btn('Browse PYQs','go:pyqs','light','arrow'):btn('Question Management','go:management','light','bank')}</div>
+ <div class="goal-dial"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="${rate} 100" transform="rotate(-90 60 60)"/></svg><strong>${stats.today} <small>/ ${goal}</small></strong><span>Daily goal</span></div></section>
+ <div class="stats overview-stats">${counters.map(([ic,n,l,r])=>`<a href="#${r}" class="stat"><span class="stat-icon">${icon(ic,19)}</span><strong>${n}</strong><span>${l}</span></a>`).join('')}</div>
  <div class="section-head"><h2>Test collections</h2></div>
- <div class="collection-grid">${[['layers','PYQ tests','Browse sectional tests from previous papers.','pyqs'],['chapter','Chapter tests','Practice by subject and topic.','chapters']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
- ${progressPanel(attempts(),prefs().goal||25)}
- ${qs.some(q=>q.demo)?'<p class="footnote">The initial bank includes clearly labelled demo questions. Open Question Management to add your own PYQs.</p>':''}`;
+ <div class="collection-grid">${collections.map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,23)}</span><div><h3>${t}</h3><p>${d}</p></div>${icon('arrow',19)}</a>`).join('')}</div>
+ ${progressPanel(history,stats)}
+ ${qs.some(q=>q.demo)?'<p class="footnote">Demo questions are included. <a href="#management">Manage questions</a></p>':''}`;
 }
-function unique(key,qs=questions()){return [...new Set(qs.map(q=>q[key]).filter(Boolean))].sort();}
+function unique(key,qs=questions()){return [...new Set(qs.map(q=>key==='year'?questionYear(q):q[key]).filter(Boolean))].sort();}
 function selectField(id,label,values,value,placeholder='All'){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>${values.map(v=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
 }
 function matching(){
- return questions().filter(q=>(route!=='management'||!reviewOnly||q.classificationReview)&&(!filters.exam||q.exam===filters.exam)&&(!filters.year||q.year===filters.year)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ return questions().filter(q=>(route!=='management'||!reviewOnly||q.classificationReview)&&(!filters.exam||q.exam===filters.exam)&&(!filters.year||questionYear(q)===filters.year)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+}
+function resetBank(){
+ filters={search:'',exam:'',subject:'',chapter:'',year:''};
+ managedSelection.clear();reviewOnly=false;listPage=0;
 }
 function bank(){
  const f=filters;
  const actions=btn('Add question','add','secondary','plus')+btn('Import questions','import','primary','upload');
  const total=questions().length, pending=questions().filter(q=>q.classificationReview).length;
- return `${heading('CONTENT MANAGEMENT','Question Management','Manage the question bank, imports and labels used throughout the website.',actions)}
+ return `${heading('CONTENT MANAGEMENT','Question Management','Edit the questions shared by your tests.',actions)}
  <div class="management-summary"><span><strong>${total}</strong> Questions</span><span><strong>${pending}</strong> Labels to review</span>
  <button class="btn secondary" data-action="export-questions">Export questions</button>
  ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>
  <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
- ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('year','Year',unique('year'),f.year)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
- <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label></div>
+ ${targetExam()?'':selectField('exam','Exam',unique('exam'),f.exam)}${selectField('year','Year',unique('year').reverse(),f.year)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
+ <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label>${btn('Reset filters','reset-bank','ghost')}</div>
  <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2></div>
  <div id="management-toolbar" class="management-toolbar"></div><div id="question-list"></div>`;
 }
 function managementToolbar(){
  const el=document.querySelector('#management-toolbar');if(!el||route!=='management')return;
  const n=managedSelection.size;
+ if(!n){el.innerHTML=btn('Select filtered','manage-select');return;}
  el.innerHTML=`<span>${n} selected</span><button class="btn secondary" data-action="manage-select">Select filtered</button>
  <button class="btn secondary" data-action="manage-clear" ${n?'':'disabled'}>Clear</button>
  <button class="btn secondary" data-action="manage-edit" ${n?'':'disabled'}>Edit labels</button>
@@ -122,28 +149,29 @@ function renderList(){
  const qs=matching(); document.querySelector('#result-count').textContent=qs.length;
  managementToolbar();
  // Render a bounded list for fast browsing on large banks.
- const limit=100;
+ const limit=50;
+ listPage=Math.max(0,Math.min(listPage,Math.ceil(qs.length/limit)-1));
  el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
- <input class="pick" type="checkbox" data-manage-pick="${q.id}" aria-label="Select question ${i+1} for management" ${managedSelection.has(q.id)?'checked':''}>
+ <input class="pick" type="checkbox" data-manage-pick="${q.id}" aria-label="Select question ${listPage*limit+i+1} for management" ${managedSelection.has(q.id)?'checked':''}>
  <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${esc(q.prompt)}</h3>
- <small>${esc([q.year,q.shift].filter(Boolean).join(' · '))}</small></div>
- <button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark">${q.bookmarked?'★':'☆'}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button></article>`).join('')}</div>
- ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn('Import questions','import','primary','upload'));
+ <small>${esc([questionYear(q),q.tier,q.date,q.shift].filter(Boolean).join(' · '))}</small></div>
+ <div class="row-tools"><button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark" aria-pressed="${!!q.bookmarked}">${icon('star',18)}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">${icon('edit',17)}</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button></div></article>`).join('')}</div>
+ ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change the filters or import questions for this exam.',btn('Reset filters','reset-bank'));
 }
 function chapterBranchOf(subject){
  const value=String(subject||'').trim().toLowerCase();
  if(/math|quant/.test(value))return 'maths';
- if(/reason/.test(value))return 'reasoning';
+ if(/reason|general intelligence/.test(value))return 'reasoning';
  if(/english|language/.test(value))return 'english';
- if(/general awareness|general knowledge|\bgk\b|\bgs\b/.test(value))return 'gk';
+ if(/general awareness|general knowledge|general science|\bgk\b|\bgs\b/.test(value))return 'gk';
  return 'other';
 }
 function chapterGroups(year=''){
  const groups=new Map();
  for(const q of questions()){
-  if(year&&q.year!==year)continue;
-  const parts=[q.exam,q.subject,q.chapter],key=JSON.stringify([...parts,q.year||'']);
-  if(!groups.has(key))groups.set(key,{key,parts,year:q.year||'',questions:[]});
+  const y=questionYear(q);if(year&&y!==year)continue;
+  const parts=[q.exam,q.subject,q.chapter],key=JSON.stringify([...parts,y]);
+  if(!groups.has(key))groups.set(key,{key,parts,year:y,questions:[]});
   groups.get(key).questions.push(q);
  }
  return [...groups.values()].sort((a,b)=>b.year.localeCompare(a.year)||a.parts.join().localeCompare(b.parts.join()));
@@ -153,8 +181,8 @@ function chapterCatalogue(){
  const years=unique('year').sort().reverse(),groups=chapterGroups(chapterYear),branches=[['maths','Maths'],['reasoning','Reasoning'],['english','English'],['gk','GK']];
  if(!chapterBranch)return `${heading('CHAPTER TESTS','Choose a subject','Pick a section to browse its chapter tests.')}
  <div class="chapter-filters">${chapterYearFilter(years)}</div>
- <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key==='maths'?'chapter':key==='gk'?'bank':'layers',24)}</span><strong>${label}</strong><span>${rows.length} chapter tests · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
- const label=branches.find(([key])=>key===chapterBranch)?.[1]||'Other',list=groups.map((g,i)=>({...g,index:i})).filter(g=>chapterBranchOf(g.parts[1])===chapterBranch);
+ <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key,22)}</span><strong>${label}</strong><span>${rows.length} chapter tests · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><span class="collection-icon">${icon('bank')}</span><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
+ const label=branches.find(([key])=>key===chapterBranch)?.[1]||'Other',list=groups.filter(g=>chapterBranchOf(g.parts[1])===chapterBranch);
  return `${heading('CHAPTER TESTS',label,'Choose a chapter to practice.',btn('All subjects','chapter-branch:all','secondary'))}<div class="chapter-filters">${chapterYearFilter(years)}</div>
  <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span>${g.year?`<span>${esc(g.year)}</span>`:''}</div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="chapter-group:${encodeURIComponent(g.key)}:practice">Practice</button><button class="btn secondary" data-action="chapter-group:${encodeURIComponent(g.key)}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
 }
@@ -171,7 +199,7 @@ function pyqList(kind){
 }
 function pyqCatalogue(){
  const kind='sectional', f=pyqFilters;
- const all=pyqList(kind), sectional=pyqList('sectional');
+ const all=pyqList(kind);
  const inExam=g=>!f.exam||g.exam===f.exam;
  const years=[...new Set(all.filter(inExam).map(g=>g.year).filter(Boolean))].sort().reverse();
  const inYear=g=>inExam(g)&&(!f.year||g.year===f.year);
@@ -182,9 +210,15 @@ function pyqCatalogue(){
  const displayKind=kind==='sectional'&&sectionScope==='subject'?'subject':kind;
  const listing=displayKind==='subject'?pyqList('subject'):all;
  const visible=displayKind==='subject'?listing:filterPyqs(all,{...f,subject:kind==='sectional'?f.subject:''});
- const count=groups=>groups.filter(inExam).length;
- return `${heading('PREVIOUS YEAR QUESTIONS','PYQ tests','Browse sectional tests from your previous papers.',btn('Build full test','build-full','secondary','plus'))}
- <div class="section-head"><h2>Sectional PYQs <span class="count">${count(sectional)}</span></h2></div>
+ const completed=new Map();
+ for(const a of attempts()){
+  if(a.status!=='completed'||a.mode!=='exam')continue;
+  const key=a.questions.map(q=>q.id).sort().join(',');
+  if(!completed.has(key)||completed.get(key).completed<a.completed)completed.set(key,a);
+ }
+ const indices=new Map(listing.map((g,i)=>[g.key,i]));
+ return `${heading('PREVIOUS YEAR QUESTIONS','PYQ tests','Practise one shift or combine papers by subject.',btn('Build full test','build-full','secondary','plus'))}
+ <div class="section-head"><h2>Sectional PYQs <span class="count">${visible.length}</span></h2></div>
  <div class="pyq-filters">
  ${pyqSelect('pyq-year','Year',years.map(x=>[x,x]),f.year,'All Years')}
  ${pyqSelect('pyq-tier','Tier / Paper',tiers.map(x=>[x,x]),f.tier,'All Tiers')}
@@ -193,12 +227,12 @@ function pyqCatalogue(){
  ${kind==='sectional'?`<label class="field"><span>Section view</span><select id="pyq-scope"><option value="paper" ${sectionScope==='paper'?'selected':''}>By paper</option><option value="subject" ${sectionScope==='subject'?'selected':''}>Across papers</option></select></label>`:''}
  ${Object.values(f).some(Boolean)?'<button class="btn secondary" data-action="reset-pyq">Clear filters</button>':''}</div>
  ${visible.length?`<div class="pyq-grid">${visible.map(g=>{
-   const i=listing.findIndex(x=>x.key===g.key), result=matchingAttempt(g,attempts());
+   const i=indices.get(g.key), result=completed.get(g.questions.map(q=>q.id).sort().join(','));
    const minutes=result?.sections?result.sections.reduce((n,s)=>n+s.minutes,0):result?.deadline?Math.max(1,Math.round((result.deadline-result.started)/60000)):kind==='full'?60:15;
    const positive=result?.positive??2, score=result?summary(result):null;
    return `<article class="pyq-card">
-    <div class="pyq-meta">${esc([g.tier,g.year,dateShiftLabel(g)!=='Unspecified'?dateShiftLabel(g):''].filter(Boolean).join(' · ')||g.exam)}</div>
-    <h2>${esc(paperTitle(g))}</h2><p class="pyq-stats">${g.questions.length} Questions · ${minutes} min · ${Number((g.questions.length*positive).toFixed(2))} Marks</p>
+    <div class="pyq-meta">${esc([g.exam,g.year,g.tier,displayKind==='subject'?'Across papers':dateShiftLabel(g)!=='Unspecified'?dateShiftLabel(g):''].filter(Boolean).join(' · '))}</div>
+    <h2>${esc(g.subject)}</h2><p class="pyq-stats">${g.questions.length} question${g.questions.length===1?'':'s'} · ${minutes} min · ${Number((g.questions.length*positive).toFixed(2))} marks</p>
     ${kind==='full'&&g.subjects.length<2?'<p class="muted">Single-subject import</p>':''}
     ${result?`<p class="pyq-completed">✓ Completed · ${score.score} / ${score.maximum} · ${score.accuracy==null?'—':score.accuracy+'%'} accuracy${result.deadline&&result.completed===result.deadline?' · Time expired':''}</p>`:''}
     <div class="pyq-actions">${result?
@@ -228,7 +262,7 @@ function fullBuilder(){
 }
 function renderQuotas(exam,year=''){
  const el=document.querySelector('#full-quotas');if(!el)return;
- const pool=questions().filter(q=>q.exam===exam&&(!year||q.year===year));
+ const pool=questions().filter(q=>q.exam===exam&&(!year||questionYear(q)===year));
  const subjects=unique('subject',pool);
  el.innerHTML=subjects.map((subject,i)=>{
   const n=pool.filter(q=>q.subject===subject).length;
@@ -252,36 +286,66 @@ function settings(){
  <section class="panel settings-panel"><h2>Local workspace</h2><p>Export a backup of all exams, questions and attempts. Removing demo questions leaves your own imports intact.</p><div class="card-actions">${btn('Export backup','export')}${btn('Reset local workspace','reset')}</div></section>
  <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. The app shell and local tests work offline after the first visit. Cloud sync requires a connection.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
 }
+function finishButton(a){
+ return a.sections&&a.sectionIndex<a.sections.length-1?btn('Finish section','section-next','primary','check'):btn('Submit test','submit','primary','check');
+}
+function palette(a){
+ const section=a.sections?.[a.sectionIndex];
+ const answered=a.answers.filter(x=>x!=null).length;
+ return `<p class="muted">${answered} of ${a.questions.length} answered · ${a.marked.filter(Boolean).length} marked</p>
+ <div class="goal-track"><i style="width:${100*answered/a.questions.length}%"></i></div>
+ <div class="palette-grid">${a.questions.map((_,i)=>{
+  const here=i===a.index,done=a.answers[i]!=null,marked=a.marked[i];
+  const locked=section&&(i<section.start||i>section.end);
+  return `<button class="palette-btn ${here?'here':''} ${done?'answered':''} ${marked?'marked':''} ${marked&&done?'both':''}" aria-label="Question ${i+1}, ${done?'answered':'unanswered'}${marked?', marked':''}" ${here?'aria-current="step"':''} data-action="jump:${i}" ${locked?'disabled':''}>${i+1}</button>`;
+ }).join('')}</div>
+ <div class="legend"><span>● Answered</span><span>● Marked</span><span>● Answered + marked</span></div>
+ <div class="card-actions">${finishButton(a)}${btn(document.fullscreenElement?'Exit full screen':'Full screen','fullscreen','ghost')}</div>`;
+}
+function revealCurrent(){
+ const current=(modal?overlay:document).querySelector('.palette-btn.here'), grid=current?.parentElement;
+ if(grid)grid.scrollTop=current.offsetTop-(grid.clientHeight-current.offsetHeight)/2;
+}
 function assessment(review=false){
  const a=attempts().find(x=>x.id===activeId);
  if(!a) return empty('Test unavailable','This attempt could not be found.',btn('Go to history','go:history'));
  if(a.status==='completed'&&!review){route='review';return assessment(true);}
+ if(review&&a.status==='active')route='assessment';
  const q=localized(a.questions[a.index],prefs().lang);
  if(review && a.status==='completed'){
+  const bookmarks=new Set(questions().filter(x=>x.bookmarked).map(x=>x.id));
   return `${heading('RESULTS',esc(a.title),'Performance and answer review.',btn('Test history','go:history'))}
   ${resultPanel(a,attempts())}<div class="section-head"><h2>Answer review</h2>${languageButton()}</div>
-  ${reviewRows(a,prefs().lang,id=>!!questions().find(q=>q.id===id)?.bookmarked)}`;
+  ${reviewRows(a,prefs().lang,id=>bookmarks.has(id))}`;
  }
  if(a.deadline && Date.now()>=a.deadline){advanceClock(a);persist();return assessment(review);}
- return `${heading(a.mode==='exam'?'EXAM MODE':'PRACTICE MODE',esc(a.title),'Question '+(a.index+1)+' of '+a.questions.length,btn('Save & exit','go:history'))}
- <div class="runner"><section class="panel exam-panel"><div class="runner-top"><span class="count">Q ${a.index+1}${a.sections?' · '+esc(a.sections[a.sectionIndex].name):''}</span>${languageButton()}<span class="timer" id="timer">${icon('clock',17)} <b>${a.deadline?timeLeft(a.deadline):'Untimed'}</b></span></div>
+ const section=a.sections?.[a.sectionIndex];
+ const lastQuestion=a.index===(section?.end??a.questions.length-1);
+ const saved=questions().find(x=>x.id===q.id)?.bookmarked;
+ return `${heading(a.mode==='exam'?'EXAM MODE':'PRACTICE MODE',esc(a.title),section?esc(section.name):'',btn('Save &amp; exit','go:history'))}
+ <div class="runner"><section class="panel exam-panel">
+ <div class="runner-top"><strong>Q ${a.index+1} / ${a.questions.length}</strong>${languageButton()}<span class="timer" id="timer">${icon('clock',16)} <b>${a.deadline?timeLeft(a.deadline):'Untimed'}</b></span></div>
  ${prefs().lang==='hi'&&!a.questions[a.index].hi?'<p class="muted">Hindi translation unavailable for this question.</p>':''}
- <h2 class="prompt">${esc(q.prompt)}</h2><div class="options">${q.options.map((o,i)=>`<button class="option ${a.answers[a.index]===i?'chosen':''}" data-action="answer:${i}" aria-pressed="${a.answers[a.index]===i}"><span>${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
- ${a.mode==='practice'&&a.answers[a.index]!=null?`<div class="feedback"><strong>${a.answers[a.index]===q.correct?'Correct':'Incorrect'}</strong><p>Answer: ${esc(q.options[q.correct])}. ${esc(q.explanation)}</p></div>`:''}
- <div class="runner-actions"><button class="btn secondary" data-action="prev" ${a.index===(a.sections?.[a.sectionIndex]?.start??0)?'disabled':''}>Previous</button><button class="btn secondary" data-action="clear-answer">Clear response</button>
- <button class="btn secondary" data-action="bookmark:${q.id}">${questions().find(x=>x.id===q.id)?.bookmarked?'★ Bookmarked':'☆ Bookmark'}</button><button class="btn secondary" data-action="${a.marked[a.index]?'unmark':'mark-next'}">${icon('flag',16)} ${a.marked[a.index]?'Unmark':'Mark for review & next'}</button><button class="btn primary" data-action="next" ${a.index===(a.sections?.[a.sectionIndex]?.end??a.questions.length-1)?'disabled':''}>Save &amp; next ${icon('arrow',16)}</button></div></section>
- <aside class="panel palette"><h3>Question palette</h3><p class="muted">${a.answers.filter(x=>x!=null).length} of ${a.questions.length} answered</p><div class="palette-grid">${a.questions.map((_,i)=>`<button class="palette-btn ${i===a.index?'here':''} ${a.answers[i]!=null?'answered':''}  ${a.marked[i]?'marked':''} ${a.marked[i]&&a.answers[i]!=null?'both':''}" data-action="jump:${i}" ${a.sections&&!(i>=a.sections[a.sectionIndex].start&&i<=a.sections[a.sectionIndex].end)?'disabled':''}>${i+1}</button>`).join('')}</div><div class="legend"><span>● Answered</span><span>● Marked</span><span>● Answered + marked</span></div>${a.sections&&a.sectionIndex<a.sections.length-1?btn('Finish section','section-next','primary','check'):btn('Submit test','submit','primary','check')}
- ${btn('Full screen','fullscreen')}</aside></div>`;
+ <h2 tabindex="-1" class="prompt">${esc(q.prompt)}</h2><div class="options">${q.options.map((o,i)=>`<button class="option ${a.answers[a.index]===i?'chosen':''}" data-action="answer:${i}" aria-pressed="${a.answers[a.index]===i}"><span>${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
+ ${a.mode==='practice'&&a.answers[a.index]!=null?`<div role="status" class="feedback ${a.answers[a.index]===q.correct?'correct':'incorrect'}"><strong>${a.answers[a.index]===q.correct?'Correct':'Incorrect'}</strong><p>Answer: ${esc(q.options[q.correct])}. ${esc(q.explanation)}</p></div>`:''}
+ <div class="question-tools">
+ <button class="btn ghost" data-action="clear-answer" ${a.answers[a.index]==null?'disabled':''}>Clear</button>
+ <button class="btn ghost" data-action="bookmark:${q.id}" aria-pressed="${!!saved}">${icon('star',16)} ${saved?'Saved':'Bookmark'}</button>
+ <button class="btn ghost" aria-pressed="${!!a.marked[a.index]}" data-action="${a.marked[a.index]?'unmark':'mark-next'}">${icon('flag',16)} ${a.marked[a.index]?'Unmark':lastQuestion?'Mark':'Mark &amp; next'}</button></div>
+ <div class="runner-actions"><button class="btn secondary" data-action="prev" ${a.index===(section?.start??0)?'disabled':''}>Previous</button>
+ <button class="btn secondary open-palette" data-action="palette" aria-label="Question palette and submission">${icon('grid',18)}<span>Questions</span></button>
+ ${lastQuestion?finishButton(a):btn('Save &amp; next','next','primary','arrow')}</div></section>
+ <aside class="panel palette"><h3>Question palette</h3>${palette(a)}</aside></div>`;
 }
-function languageButton(){return btn(prefs().lang==='hi'?'हिंदी → English':'English → हिंदी','language');}
+function languageButton(){return btn(prefs().lang==='hi'?'English':'हिंदी','language','ghost');}
 function timeLeft(deadline){
  const n=Math.max(0,Math.ceil((deadline-Date.now())/1000));
  return String(Math.floor(n/3600)).padStart(2,'0')+':'+String(Math.floor(n%3600/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 }
-function finish(a){flushTiming();a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
+function finish(a){flushTiming(false);a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
 function render(){
  flushTiming();
- const available=new Set(questions().map(q=>q.id));
+ const available=managedSelection.size?new Set(questions().map(q=>q.id)):null;
  for(const id of managedSelection)if(!available.has(id))managedSelection.delete(id);
  const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
  if(path==='bank')location.hash='management';
@@ -290,7 +354,7 @@ function render(){
  }
  route=path==='bank'?'management':['full','sectional','shifts','custom'].includes(path)?'pyqs':
   ['dashboard','management','pyqs','chapters','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
- activeId=id||null; menu=false;
+ activeId=id||null; menu=false;document.body.classList.remove('drawer-open');
  let content;
  switch(route){
  case 'management':content=bank();break;
@@ -305,25 +369,32 @@ function render(){
  }
  shell(content);
  if(route==='management') renderList();
+ if(route==='assessment')revealCurrent();
  beginTiming();
 }
 function go(r){closeModal();if(location.hash==='#'+r) render();else location.hash=r;}
 function openModal(title,content){
- modal={title};overlay.innerHTML=`<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="icon-btn" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${content}</section></div>`;
+ modal={title,trigger:modal?.trigger||document.activeElement};overlay.innerHTML=`<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="icon-btn" data-action="close" aria-label="Close dialog">${icon('close')}</button></div>${content}</section></div>`;
  document.body.classList.add('modal-open');overlay.querySelector('input,textarea,select,button')?.focus();
 }
-function closeModal(){modal=null;overlay.innerHTML='';document.body.classList.remove('modal-open');}
+function closeModal(){
+ const trigger=modal?.trigger;
+ modal=null;overlay.innerHTML='';document.body.classList.remove('modal-open');
+ if(trigger?.isConnected)trigger.focus({preventScroll:true});
+}
 function configure(qs,title,mode,defaults={}){
  if(!qs.length){toast('Select at least one question.');return;}
  openModal('Test settings',`<form id="test-form" class="stack">
  <p class="muted">${qs.length} questions · ${esc(title)}</p>
  <label class="field"><span>Test name</span><input name="title" value="${esc(title)}" required maxlength="120"></label>
  <label class="field"><span>Mode</span><select name="mode"><option value="practice" ${mode==='practice'?'selected':''}>Practice with explanations</option><option value="exam" ${mode==='exam'?'selected':''}>Timed exam</option></select></label>
- <label class="field"><span>Total time in minutes (when section timer is off)</span><input name="minutes" type="number" min="1" max="1440" value="${defaults.minutes||30}" required></label>
+ <div class="stack exam-settings" ${mode==='exam'?'':'hidden'}>
+ <label class="field"><span>SSC preset</span><select id="preset"><option value="">Custom settings</option><option value="cgl">SSC CGL Tier I · editable</option><option value="chsl">SSC CHSL Tier I · editable</option><option value="gd">SSC GD · editable</option></select></label>
+ <div class="form-grid"><label class="field"><span>Total minutes</span><input name="minutes" type="number" min="1" max="1440" value="${defaults.minutes||30}" required></label>
+ <label class="field"><span>Minutes per subject</span><input name="sectionMinutes" type="number" min="0" max="1440" value="0" required></label></div>
+ <p class="muted">Set minutes per subject to 0 to use total time. The timer keeps running after you leave.</p></div>
  <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="2" required></label>
  <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="0.5" required></label></div>
- <label class="field"><span>SSC preset</span><select id="preset"><option value="">Custom settings</option><option value="cgl">SSC CGL Tier I · editable</option><option value="chsl">SSC CHSL Tier I · editable</option><option value="gd">SSC GD · editable</option></select></label>
- <label class="field"><span>Section time limit (optional, minutes per subject)</span><input name="sectionMinutes" type="number" min="0" max="1440" value="0" required></label>
  <details><summary>Test instructions</summary><p class="muted">Choose one option per question. Save &amp; next moves forward. Mark for review flags a question. Clear response removes your answer. Blank questions carry no penalty. Timed sections lock when their time expires. Check the current exam pattern before using a preset.</p></details>
  <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
  <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
@@ -332,7 +403,7 @@ function configure(qs,title,mode,defaults={}){
 function importModal(){
  importText='';importFormat='csv';preview=null;previewPage=0;
  openModal('Import questions',`<div class="stack">
- <p class="muted">Upload one complete paper to populate PYQs, chapter tests and sectionals. Missing subject and chapter labels receive local suggestions for review.</p>
+ <p class="muted">Import a shift or a full year of one subject. Check suggested chapters before saving.</p>
  <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers or a numbered Answer Key. Review the extracted text before importing.</p>
  <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
  <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
@@ -400,21 +471,43 @@ function deleteItem(kind,id){
 function updateAttempt(fn){
  const a=attempts().find(x=>x.id===activeId&&x.status==='active');if(!a)return;
  if(a.deadline&&Date.now()>=a.deadline){expire();if(a.status==='completed')go('review/'+a.id);else render();return;}
- fn(a);a.updated_at=stamp();persist();render();
+ const index=a.index;
+ flushTiming(false);fn(a);a.updated_at=stamp();persist();
+ render();
+ if(a.index!==index){
+  window.scrollTo(0,0);
+  document.querySelector('.prompt')?.focus?.({preventScroll:true});
+ }else if(a.answers[index]!=null){
+  document.querySelector('.option.chosen')?.focus?.({preventScroll:true});
+ }
 }
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;});
 document.addEventListener('click',async e=>{
- const target=e.target.closest('[data-action]'); if(!target)return;
+ const target=e.target.closest('[data-action]');
+ if(!target){if(menu&&e.target.closest('a')?.hash===(location.hash||'#dashboard'))render();return;}
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
- case 'menu':menu=!menu;{const m=menu;render();menu=m;document.querySelector('.sidebar').classList.toggle('open',m);if(m&&!document.querySelector('.scrim')){const b=document.createElement('button');b.className='scrim';b.dataset.action='menu';b.setAttribute('aria-label','Close navigation');document.querySelector('.sidebar').after(b);}else if(!m)document.querySelector('.scrim')?.remove();}break;
- case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList();break;
+ case 'reset-bank':resetBank();render();break;
+ case 'theme':setPref('theme',document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme();render();break;
+ case 'menu':{
+  menu=!menu;
+  const drawer=document.querySelector('.sidebar');
+  drawer.classList.toggle('open',menu);
+  document.body.classList.toggle('drawer-open',menu);
+  document.querySelectorAll('[aria-controls="navigation"]').forEach(x=>x.setAttribute('aria-expanded',String(menu)));
+  if(menu){
+   const shade=document.createElement('button');shade.className='scrim';shade.dataset.action='menu';shade.setAttribute('aria-label','Close navigation');
+   drawer.after(shade);drawer.querySelector('.drawer-close').focus();
+  }else{document.querySelector('.scrim')?.remove();document.querySelector('.mobile-menu').focus();}
+  break;
+ }
+ case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList();document.querySelector('#management-toolbar').scrollIntoView();break;
  case 'go':go(args[0]);break;
  case 'account':go('settings');break;
  case 'close':closeModal();break;
- case 'chapter-branch':chapterBranch=args[0]==='all'?'':args[0];render();break;
+ case 'chapter-branch':chapterBranch=args[0]==='all'?'':args[0];render();window.scrollTo(0,0);break;
  case 'chapter-group':{const key=decodeURIComponent(args[0]),g=chapterGroups(chapterYear).find(x=>x.key===key);if(g)configure(g.questions,g.parts.filter(Boolean).join(' · ')+(g.year?' · '+g.year:''),args[1]);break;}
  case 'manage-select':for(const q of matching())managedSelection.add(q.id);renderList();break;
  case 'manage-clear':managedSelection.clear();renderList();break;
@@ -440,7 +533,9 @@ document.addEventListener('click',async e=>{
   if(preview.valid.some(q=>!q.exam.trim()||!q.subject.trim()||!q.chapter.trim()||!q.prompt.trim()||q.options.some(o=>!o.trim())||new Set(q.options.map(o=>o.toLowerCase())).size!==4)){toast('Each question needs labels, a prompt and four distinct options.');break;}
   {const seen=new Set(allQuestions().map(signature));for(const q of preview.valid){const k=signature(q);if(seen.has(k)){toast('Duplicate labels or questions in preview. Edit the labels and try again.');return;}seen.add(k);}}
   {const outside=targetExam()&&preview.valid.some(q=>examKey(q.exam)!==examKey(targetExam()));
-  state.questions.push(...preview.valid);persist();toast('Imported '+preview.valid.length+' questions.'+(outside?' Switch target exam to view other exams.':''));closeModal();go('management');break;}
+  state.questions.push(...preview.valid);
+  if(!persist()){state.questions.splice(-preview.valid.length);return;}
+  resetBank();toast('Imported '+preview.valid.length+' questions.'+(outside?' Switch target exam to view other exams.':''));closeModal();go('management');break;}
  case 'build-full':fullBuilder();break;
  case 'reset-pyq':pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''};render();break;
  case 'pyq-details':pyqDetails(args[0],args[1]);break;
@@ -473,13 +568,24 @@ document.addEventListener('click',async e=>{
   if(a.sectionIndex!==previous&&a.status==='active'){persist();closeModal();render();break;}
   if(a.status==='completed'){finish(a);break;}if(nextSection(a)){persist();closeModal();render();}break;
  }
- case 'fullscreen':try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Full screen is unavailable on this device.');}catch{toast('Full screen is unavailable on this device.');}break;
+ case 'fullscreen':try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Full screen is unavailable on this device.');target.textContent=document.fullscreenElement?'Exit full screen':'Full screen';}catch{toast('Full screen is unavailable on this device.');}break;
  case 'resume':go('assessment/'+args[0]);break;
  case 'review':go('review/'+args[0]);break;
  case 'answer':updateAttempt(a=>{a.answers[a.index]=Number(args[0]);});break;
  case 'prev':updateAttempt(a=>{a.index=Math.max(0,a.index-1);});break;
  case 'next':updateAttempt(a=>{a.index=Math.min(a.questions.length-1,a.index+1);});break;
- case 'jump':updateAttempt(a=>{a.index=Number(args[0]);});break;
+ case 'palette':{
+  const a=attempts().find(x=>x.id===activeId);
+  if(a){openModal('Question palette',`<div class="palette">${palette(a)}</div>`);revealCurrent();}
+  break;
+ }
+ case 'jump':{
+  closeModal();
+  updateAttempt(a=>{
+   const index=Number(args[0]),section=a.sections?.[a.sectionIndex];
+   if(index>=(section?.start??0)&&index<=(section?.end??a.questions.length-1))a.index=index;
+  });break;
+ }
  case 'clear-answer':updateAttempt(a=>{a.answers[a.index]=null;});break;
  case 'unmark':updateAttempt(a=>{a.marked[a.index]=false;});break;
  case 'mark-next':updateAttempt(a=>{a.marked[a.index]=true;const end=a.sections?.[a.sectionIndex]?.end??a.questions.length-1;a.index=Math.min(end,a.index+1);});break;
@@ -495,7 +601,7 @@ document.addEventListener('click',async e=>{
   openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
  case 'confirm-demo':{const ids=new Set(questions().filter(q=>q.demo).map(q=>q.id));state.questions=state.questions.filter(q=>!ids.has(q.id));}persist();closeModal();render();toast('Demo questions removed.');break;
  case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
- case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};managedSelection.clear();filters={search:'',exam:'',subject:'',chapter:'',year:''};chapterYear='';chapterBranch='';persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
+ case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};resetBank();pyqFilters={};chapterYear='';chapterBranch='';persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
  case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
  case 'sync':{
   if(syncBusy)break;
@@ -522,18 +628,18 @@ document.addEventListener('input',e=>{
   else q[k]=k==='correct'?Number(t.value):t.value.trim();
   return;
  }
- if(t.id==='search'){filters.search=t.value;listPage=0;renderList();}
+ if(t.id==='search'){managedSelection.clear();filters.search=t.value;listPage=0;renderList();}
  if(t.id==='import-data'){importText=t.value;preview=null;document.querySelector('#preview').innerHTML='';}
 });
 document.addEventListener('change',async e=>{
  const t=e.target;
  if(t.id==='pyq-scope'){sectionScope=t.value;render();return;}
- if(t.id==='review-only'){reviewOnly=t.checked;listPage=0;render();return;}
+ if(t.id==='review-only'){managedSelection.clear();reviewOnly=t.checked;listPage=0;render();return;}
  if(t.dataset?.managePick){if(t.checked)managedSelection.add(t.dataset.managePick);else managedSelection.delete(t.dataset.managePick);managementToolbar();return;}
  if(t.id==='target-exam'){
   flushTiming();setPref('targetExam',t.value);
   pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''};
-  filters={search:'',exam:'',subject:'',chapter:'',year:''};chapterYear='';chapterBranch='';managedSelection.clear();reviewOnly=false;listPage=0;
+  resetBank();chapterYear='';chapterBranch='';
   closeModal();
   if(route==='assessment'||route==='review')go('dashboard');else render();
   return;
@@ -552,11 +658,20 @@ document.addEventListener('change',async e=>{
   renderQuotas(t.value,'');return;
  }
  if(t.id==='full-year'){renderQuotas(document.querySelector('#full-exam').value,t.value);return;}
+ if(t.name==='mode'&&t.form?.id==='test-form'){
+  const timed=t.value==='exam', fields=t.form.querySelector('.exam-settings');
+  fields.hidden=!timed;
+  for(const input of fields.querySelectorAll('input,select'))input.disabled=!timed;
+  t.form.elements.minutes.disabled=!timed||Number(t.form.elements.sectionMinutes.value)>0;
+  return;
+ }
+ if(t.name==='sectionMinutes'&&t.form?.id==='test-form'){t.form.elements.minutes.disabled=Number(t.value)>0;return;}
  if(t.id==='preset'){
   const form=t.closest('form'), presets={cgl:[60,2,0.5,15],chsl:[60,2,0.5,15],gd:[60,2,0.25,15]};
-  const v=presets[t.value];if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';}return;
+  const v=presets[t.value];if(!v){form.elements.sectionMinutes.value=0;form.elements.minutes.disabled=false;return;}
+  if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';form.elements.minutes.disabled=v[3]>0;}return;
  }
- if(['exam','subject','chapter'].includes(t.id)){filters[t.id]=t.value;listPage=0;render();return;}
+ if(['exam','year','subject','chapter'].includes(t.id)){managedSelection.clear();filters[t.id]=t.value;listPage=0;render();return;}
  if(t.id==='import-format'){importFormat=t.value;preview=null;document.querySelector('#preview').innerHTML='';document.querySelector('#text-metadata').hidden=importFormat!=='text';}
  if(t.id?.startsWith('meta-')){preview=null;document.querySelector('#preview').innerHTML='';}
  if(t.id==='import-file'&&t.files[0]){
@@ -589,7 +704,7 @@ const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-f
  }
  if(form.id==='full-form'){
   const quotas=[...form.querySelectorAll('[data-subject]')].map(input=>({subject:input.dataset.subject,count:Number(input.value)}));
-  const year=fd.get('year'),pool=questions().filter(q=>q.exam===fd.get('exam')&&(!year||q.year===year));
+  const year=fd.get('year'),pool=questions().filter(q=>q.exam===fd.get('exam')&&(!year||questionYear(q)===year));
   const result=buildFullTest(pool,fd.get('exam'),quotas);
   if(result.error)throw Error(result.error);
   configure(result.questions,'Full test · '+fd.get('exam')+(year?' · '+year:''),'exam',{minutes:60});return;
@@ -599,12 +714,15 @@ const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-f
   let qs=[...modal.questions];
   if(fd.has('shuffle'))for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
   const a=makeAttempt(qs,{title:fd.get('title').trim(),mode:fd.get('mode'),minutes:Number(fd.get('minutes')),positive:Number(fd.get('positive')),negative:Number(fd.get('negative')),sectionMinutes:Number(fd.get('sectionMinutes'))});
-  state.attempts.push(a);persist();go('assessment/'+a.id);
+  state.attempts.push(a);if(!persist()){state.attempts.pop();return;}go('assessment/'+a.id);
  }else if(form.id==='add-form'){
   const editId=modal?.editId;
   const r=validateImport(JSON.stringify([Object.fromEntries(fd)]),'json',allQuestions().filter(q=>q.id!==editId));
   if(!r.valid.length)throw Error(r.errors[0]);
-  if(editId){const i=state.questions.findIndex(q=>q.id===editId);state.questions[i]={...r.valid[0],id:editId,bookmarked:!!state.questions[i].bookmarked};}else state.questions.push(r.valid[0]);persist();closeModal();go('management');toast('Question saved.');
+  const previous=state.questions;
+  state.questions=editId?previous.map(q=>q.id===editId?{...q,...r.valid[0],hi:r.valid[0].hi,id:editId}:q):[...previous,r.valid[0]];
+  if(!persist()){state.questions=previous;return;}
+  if(!editId)resetBank();closeModal();go('management');toast('Question saved.');
  }else{
   const submitter=e.submitter; if(submitter)submitter.disabled=true;
   try{
@@ -616,20 +734,25 @@ const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-f
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){if(modal)closeModal();else if(menu)document.querySelector('[data-action="menu"]')?.click();}
+ if(menu&&e.key==='Tab'){
+  const links=document.querySelectorAll('.sidebar a,.sidebar button');
+  if(e.shiftKey&&document.activeElement===links[0]){e.preventDefault();links[links.length-1].focus();}
+  else if(!e.shiftKey&&document.activeElement===links[links.length-1]){e.preventDefault();links[0].focus();}
+ }
  if(modal&&e.key==='Tab'){
-  const all=[...overlay.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href]')];
+  const all=[...overlay.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea,a[href]')].filter(x=>x.getClientRects().length);
   if(!all.length)return;
   if(e.shiftKey&&document.activeElement===all[0]){e.preventDefault();all.at(-1).focus();}
   else if(!e.shiftKey&&document.activeElement===all.at(-1)){e.preventDefault();all[0].focus();}
  }
 });
-function flushTiming(){
+function flushTiming(save=true){
  if(!timing)return;
  const t=timing;timing=null;
  const a=state.attempts.find(x=>x.id===t.id);
  if(!a)return;
  const delta=Math.max(0,Math.min(Date.now(),t.until||Infinity)-t.at);
- if(delta){a.times||=Array(a.questions.length).fill(0);a.times[t.index]=(a.times[t.index]||0)+delta;a.updated_at=stamp();persist();}
+ if(delta){a.times||=Array(a.questions.length).fill(0);a.times[t.index]=(a.times[t.index]||0)+delta;a.updated_at=stamp();if(save)persist();}
 }
 function beginTiming(){
  const a=attempts().find(x=>x.id===activeId&&x.status==='active');

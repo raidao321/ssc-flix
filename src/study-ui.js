@@ -3,12 +3,12 @@ import {summary,breakdown,progress,duration,localized} from './insights.js';
 const button=(label,action,cls='secondary')=>`<button class="btn ${cls}" data-action="${esc(action)}">${esc(label)}</button>`;
 const stat=(n,label)=>`<div class="stat"><strong>${esc(n)}</strong><span>${esc(label)}</span></div>`;
 const pct=n=>n==null?'—':n+'%';
-export function progressPanel(attempts,goal=25){
- const p=progress(attempts), recent=p.done.slice(-10);
- return `<div class="section-head"><h2>Study progress</h2>${button('Mistake notebook','go:notebook')}</div>
- <section class="panel study-panel"><div class="stats study-stats">${stat(p.today+' / '+goal,'Questions today')}${stat(p.streak,'Day streak')}${stat(p.done.length,'Completed tests')}</div>
- <div class="goal-track"><i style="width:${Math.min(100,100*p.today/goal)}%"></i></div>
- <h3>Recent accuracy</h3>${recent.length?`<div class="trend">${recent.map(a=>{const s=summary(a);return `<div class="trend-item" title="${esc(a.title)}"><span>${pct(s.accuracy)}</span><i style="height:${Math.max(3,s.accuracy||0)}%"></i></div>`;}).join('')}</div>`:'<p class="muted">Complete a test to see your trend.</p>'}
+export function progressPanel(attempts,p=progress(attempts)){
+ const recent=p.done.slice(-10);
+ const head=`<div class="section-head"><h2>Study progress</h2>${button('Mistake notebook','go:notebook')}</div>`;
+ if(!recent.length)return head+'<section class="panel study-panel"><p class="muted">Finish a test to see your accuracy, subject scores and chapters to revise.</p></section>';
+ return `${head}<section class="panel study-panel">
+ <h3>Recent accuracy</h3><div class="trend">${recent.map(a=>{const s=summary(a);return `<div class="trend-item" title="${esc(a.title)}"><span>${pct(s.accuracy)}</span><i style="height:${Math.max(3,s.accuracy||0)}%"></i></div>`;}).join('')}</div>
  <div class="study-columns"><div><h3>Subject performance</h3>${rankRows(p.subjects.slice(0,5))}</div><div><h3>Chapters to revise</h3>${rankRows(p.chapters.slice(0,5))}</div></div></section>`;
 }
 function rankRows(rows){
@@ -42,7 +42,7 @@ export function notebookPanel(rows,filter){
  const labels={wrong:'Incorrect',blank:'Skipped',bookmarked:'Bookmarked',slow:'Slow (60s+)',frequent:'Repeated mistakes'};
  const list=rows.filter(r=>filter==='wrong'?r.wrong:filter==='blank'?r.blank:filter==='bookmarked'?r.q.bookmarked:filter==='slow'?r.slow:r.wrong>=2);
  return `<div class="page-heading"><div><div class="eyebrow">REVISION</div><h1>Mistake notebook</h1><p>Turn past attempts into focused revision.</p></div>
- <div class="heading-actions">${button('Practice this list','notebook-practice','primary')}</div></div>
+ <div class="heading-actions">${list.length?button('Practice this list','notebook-practice','primary'):''}</div></div>
  <div class="tabs">${Object.entries(labels).map(([k,v])=>`<button class="btn ${k===filter?'primary':'secondary'}" data-action="notebook-tab:${k}">${v}</button>`).join('')}</div>
  <div class="section-head"><h2>${labels[filter]} · ${list.length}</h2></div>
  ${list.length?`<div class="question-list">${list.slice(0,200).map(r=>`<article class="question-row"><div class="question-body"><div class="tags"><span>${esc(r.q.subject)}</span><span>${esc(r.q.chapter)}</span></div><h3>${esc(r.q.prompt)}</h3><small>Wrong ${r.wrong} · Skipped ${r.blank}</small></div>${button(r.q.bookmarked?'Unbookmark':'Bookmark','bookmark:'+r.q.id)}</article>`).join('')}</div>`:'<div class="empty"><h3>Nothing here yet</h3><p>Complete a test or bookmark a question to build your notebook.</p></div>'}
