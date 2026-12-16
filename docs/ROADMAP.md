@@ -2,7 +2,7 @@
 
 ## Product scope
 
-A personal SSC preparation workspace that turns structured PYQs into reusable shift and chapter collections, with practice, timed exams and custom tests. The static app targets GitHub Pages and uses Supabase for optional private sync.
+A personal SSC preparation workspace that turns structured PYQs into reusable sectional and chapter collections, with practice and timed exams. The static app targets GitHub Pages and uses Supabase for optional private sync.
 
 ## Phase 1 · Foundation — implemented
 
@@ -22,7 +22,7 @@ A personal SSC preparation workspace that turns structured PYQs into reusable sh
 ## Phase 3 · Test engine — implemented
 
 - Launch practice or timed exam sessions from collections.
-- Build custom tests by selecting individual questions across filtered pages.
+- Build full mock tests by setting question counts for each subject.
 - Configure marks, penalty, duration and shuffle.
 - Save progress locally, mark questions, clear responses and resume attempts.
 - Enforce deadlines on return, calculate scores and show answer explanations.
@@ -70,16 +70,17 @@ A personal SSC preparation workspace that turns structured PYQs into reusable sh
 
 ## Phase 8 · Test catalogues — implemented
 
-- Dedicated Full tests catalogue for imported papers and mixed tests with per-subject question counts.
-- Dedicated Sectional tests catalogue for pooled subjects and shift-specific sections.
+- Full mock generation samples questions across subjects.
+- Sectional tests can be grouped by paper or pooled across papers.
 - Exam filters, editable timing defaults and practice/exam launch options.
 - Automated grouping and sampling tests.
 
-## Phase 9 · Unified PYQ catalogue — implemented
+## Phase 9 · Exam catalogue and management — implemented
 
-- Combine full papers, shift-wise papers and sectional tests under PYQs.
-- Filter by target exam, year, tier and date/shift.
-- Browse sections by paper or pool a subject across the filtered papers.
-- Retain timed and practice launches, result review and reattempts.
-- Accept optional tier and ISO date fields on import and in the question editor.
+- Browse sectional PYQs by paper or pool a subject across filtered papers.
+- Filter tests by target exam, year, tier and date/shift.
+- Group chapter tests under Maths, Reasoning, English and GK.
+- Apply a saved target exam to the dashboard, catalogues, question manager, history and statistics.
+- Centralize question imports, editing and bulk management.
+- Tune practice and exam screen typography for desktop and mobile layouts.
 - Provide dark, light and system appearance preferences and update the offline cache.

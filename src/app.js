@@ -3,8 +3,8 @@ import {uid,stamp,escapeHTML as esc,signature,validateImport,groupQuestions,scor
 import * as cloud from './cloud.js';
 import {buildFullTest} from './catalog.js';
 import {pyqGroups,filterPyqs,dateShiftKey,dateShiftLabel,paperTitle,matchingAttempt} from './pyq.js';
-import {summary,notebook,localized,nextSection,advanceClock,smartSelect} from './insights.js';
-import {progressPanel,resultPanel,reviewRows,notebookPanel,smartForm} from './study-ui.js';
+import {summary,notebook,localized,nextSection,advanceClock} from './insights.js';
+import {progressPanel,resultPanel,reviewRows,notebookPanel} from './study-ui.js';
 
 const STORAGE='testbank.workspace.v1';
 function load(){
@@ -21,7 +21,7 @@ function applyTheme(){
  if(document.documentElement)document.documentElement.dataset.theme=resolved;
 }
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
-let state=load(), route='', menu=false, modal=null, selected=new Set(), filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
+let chapterBranch='', state=load(), route='', menu=false, modal=null, filters={search:'',exam:'',subject:'',chapter:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const icons={
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -43,7 +43,7 @@ const icons={
  flag:'<path d="M5 21V4m0 0c5-4 8 4 15 0v10c-7 4-10-4-15 0"/>'
 };
 const icon=(name,size=20)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
-const nav=[['dashboard','grid','Overview'],['pyqs','layers','PYQs'],['chapters','chapter','Chapter tests'],['custom','sliders','Custom test'],['history','history','Test history'],['notebook','chapter','Mistake notebook'],['management','bank','Question Management'],['settings','settings','Settings']];
+const nav=[['dashboard','grid','Overview'],['pyqs','layers','PYQs'],['chapters','chapter','Chapter tests'],['history','history','Test history'],['notebook','chapter','Mistake notebook'],['management','bank','Question Management'],['settings','settings','Settings']];
 const targetExam=()=>prefs().targetExam||'';
 const allQuestions=()=>state.questions.filter(q=>!q.deleted);
 const allAttempts=()=>state.attempts.filter(a=>!a.deleted);
@@ -68,23 +68,23 @@ function shell(content){
  <div class="main-area"><header class="topbar"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><div class="target-exam"><label for="target-exam">Target exam</label><select id="target-exam"><option value="">All exams</option>${examOptions(allQuestions(),targetExam()).map(x=>`<option value="${esc(x)}" ${x===targetExam()?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
  <span class="breadcrumb">Workspace <span>/</span> <strong>${esc(title)}</strong></span>
  <button class="account" data-action="account"><span class="avatar">${user?esc((user.email||'U')[0].toUpperCase()):'W'}</span><span>${user?'Account':'Local workspace'}</span></button></header>
- <main id="main">${content}</main></div></div>`;
+ <main id="main" class="${route==='assessment'||route==='review'?'test-screen':''}">${content}</main></div></div>`;
 }
 function dashboard(){
  const qs=questions(), done=attempts().filter(a=>a.status==='completed'), last=active()[0];
  const shifts=pyqGroups(qs,'full').length, chapters=groupQuestions(qs,'chapter').length;
  const total=done.reduce((n,a)=>{const s=scoreAttempt(a);return {correct:n.correct+s.correct,answered:n.answered+s.correct+s.wrong};},{correct:0,answered:0});
  const avg=total.answered?Math.round(100*total.correct/total.answered):null;
- return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.',btn('Question Management','go:management','secondary','bank'))}
+ return `${heading('YOUR WORKSPACE','Overview','Your personal SSC preparation workspace.')}
  <section class="hero"><div class="hero-copy"><div class="hero-kicker"><span></span> STUDY WORKSPACE</div>
  <h2>${last?'Pick up where you left off':'Build your next practice session'}</h2>
  <p>${last?'Your active test is saved on this device. Resume when you are ready.':'Organize previous-year questions into focused tests and track your progress.'}</p>
- ${last?btn('Resume test','resume:'+last.id,'light','play'):btn('Create custom test','go:custom','light','arrow')}</div>
+ ${last?btn('Resume test','resume:'+last.id,'light','play'):btn('Start a test','go:pyqs','light','play')}</div>
  <div class="hero-art" aria-hidden="true"><div class="art-sheet back"></div><div class="art-sheet front"><i></i><i></i><i></i><i></i></div><div class="art-badge">${icon('check',24)}</div></div></section>
  <div class="section-head"><h2>Workspace at a glance</h2></div>
  <div class="stats">${[['bank',qs.length,'Questions'],['layers',shifts,'PYQ papers'],['chapter',chapters,'Chapters'],['check',avg===null?'—':avg+'%','Avg. accuracy']].map(([ic,n,l])=>`<div class="stat"><span class="stat-icon">${icon(ic)}</span><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
  <div class="section-head"><h2>Test collections</h2></div>
- <div class="collection-grid">${[['layers','PYQ tests','Browse full papers and shift-wise sections.','pyqs'],['chapter','Chapter tests','Practice one topic at a time.','chapters'],['sliders','Custom test','Choose questions and scoring settings.','custom']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
+ <div class="collection-grid">${[['layers','PYQ tests','Browse sectional tests from previous papers.','pyqs'],['chapter','Chapter tests','Practice by subject and topic.','chapters']].map(([ic,t,d,r])=>`<a href="#${r}" class="collection"><span class="collection-icon">${icon(ic,22)}</span><h3>${t}</h3><p>${d}</p><span class="text-link">Explore ${icon('arrow',16)}</span></a>`).join('')}</div>
  ${progressPanel(attempts(),prefs().goal||25)}
  ${qs.some(q=>q.demo)?'<p class="footnote">The initial bank includes clearly labelled demo questions. Open Question Management to add your own PYQs.</p>':''}`;
 }
@@ -95,20 +95,19 @@ function selectField(id,label,values,value,placeholder='All'){
 function matching(){
  return questions().filter(q=>(route!=='management'||!reviewOnly||q.classificationReview)&&(!filters.exam||q.exam===filters.exam)&&(!filters.subject||q.subject===filters.subject)&&(!filters.chapter||q.chapter===filters.chapter)&&(!filters.search||[q.prompt,q.exam,q.subject,q.chapter,q.shift].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
 }
-function bank(custom=false){
+function bank(){
  const f=filters;
- const actions=custom?btn('Smart test','smart','secondary','sliders')+btn('Configure ('+selected.size+')','configure-selected','primary','sliders'):
-  btn('Add question','add','secondary','plus')+btn('Import questions','import','primary','upload');
+ const actions=btn('Add question','add','secondary','plus')+btn('Import questions','import','primary','upload');
  const total=questions().length, pending=questions().filter(q=>q.classificationReview).length;
- return `${heading(custom?'TEST BUILDER':'CONTENT MANAGEMENT',custom?'Custom test':'Question Management',custom?'Select questions to build your own test.':'Manage the question bank, imports and labels used throughout the website.',actions)}
- ${custom?'':`<div class="management-summary"><span><strong>${total}</strong> Questions</span><span><strong>${pending}</strong> Labels to review</span>
+ return `${heading('CONTENT MANAGEMENT','Question Management','Manage the question bank, imports and labels used throughout the website.',actions)}
+ <div class="management-summary"><span><strong>${total}</strong> Questions</span><span><strong>${pending}</strong> Labels to review</span>
  <button class="btn secondary" data-action="export-questions">Export questions</button>
- ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>`}
+ ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>
  <div class="panel filters"><label class="field search-field"><span>Search</span><input id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
  ${selectField('exam','Exam',unique('exam'),f.exam)}${selectField('subject','Subject',unique('subject'),f.subject)}${selectField('chapter','Chapter',unique('chapter'),f.chapter)}
- ${custom?'':`<label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label>`}</div>
- <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2>${custom?'<button class="btn secondary" data-action="clear-selection">Clear selection</button>':''}</div>
- ${custom?'':'<div id="management-toolbar" class="management-toolbar"></div>'}<div id="question-list"></div>`;
+ <label class="check-line"><input type="checkbox" id="review-only" ${reviewOnly?'checked':''}> Labels to review</label></div>
+ <div class="section-head"><h2>Questions <span class="count" id="result-count">${matching().length}</span></h2></div>
+ <div id="management-toolbar" class="management-toolbar"></div><div id="question-list"></div>`;
 }
 function managementToolbar(){
  const el=document.querySelector('#management-toolbar');if(!el||route!=='management')return;
@@ -118,24 +117,34 @@ function managementToolbar(){
  <button class="btn secondary" data-action="manage-edit" ${n?'':'disabled'}>Edit labels</button>
  <button class="btn danger" data-action="manage-delete" ${n?'':'disabled'}>Delete selected</button>`;
 }
-function renderList(custom){
+function renderList(){
  const el=document.querySelector('#question-list'); if(!el)return;
  const qs=matching(); document.querySelector('#result-count').textContent=qs.length;
- if(!custom)managementToolbar();
+ managementToolbar();
  // Render a bounded list for fast browsing on large banks.
  const limit=100;
  el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
- ${!custom?`<input class="pick" type="checkbox" data-manage-pick="${q.id}" aria-label="Select question ${i+1} for management" ${managedSelection.has(q.id)?'checked':''}>`:''}
- ${custom?`<input class="pick" type="checkbox" data-pick="${q.id}" aria-label="Select question ${i+1}" ${selected.has(q.id)?'checked':''}>`:''}
+ <input class="pick" type="checkbox" data-manage-pick="${q.id}" aria-label="Select question ${i+1} for management" ${managedSelection.has(q.id)?'checked':''}>
  <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${esc(q.prompt)}</h3>
  <small>${esc([q.year,q.shift].filter(Boolean).join(' · '))}</small></div>
- ${custom?'':`<button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark">${q.bookmarked?'★':'☆'}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button>`}</article>`).join('')}</div>
- ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn(custom?'Question Management':'Import questions',custom?'go:management':'import','primary','upload'));
+ <button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark">${q.bookmarked?'★':'☆'}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">✎</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button></article>`).join('')}</div>
+ ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change your filters or import questions.',btn('Import questions','import','primary','upload'));
 }
-function collections(kind){
- const shift=kind==='shift', groups=groupQuestions(questions(),kind);
- return `${heading('TEST COLLECTIONS',shift?'Shift-wise tests':'Chapter tests',shift?'Tests grouped automatically by exam, year and shift.':'Tests grouped automatically by exam, subject and chapter.')}
- ${groups.length?`<div class="group-grid">${groups.map((g,i)=>`<article class="group-card"><span class="collection-icon">${icon(shift?'layers':'chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span></div><h3>${esc(g.parts.slice(1).filter(Boolean).join(' · ')||'Unspecified')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="group:${kind}:${i}:practice">Practice</button><button class="btn secondary" data-action="group:${kind}:${i}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')}</div>`:empty('No tests yet','Import questions with exam and topic details to generate tests.',btn('Question Management','go:management','primary','bank'))}`;
+function chapterBranchOf(subject){
+ const value=String(subject||'').trim().toLowerCase();
+ if(/math|quant/.test(value))return 'maths';
+ if(/reason/.test(value))return 'reasoning';
+ if(/english|language/.test(value))return 'english';
+ if(/general awareness|general knowledge|\bgk\b|\bgs\b/.test(value))return 'gk';
+ return 'other';
+}
+function chapterCatalogue(){
+ const groups=groupQuestions(questions(),'chapter'), branches=[['maths','Maths'],['reasoning','Reasoning'],['english','English'],['gk','GK']];
+ if(!chapterBranch)return `${heading('CHAPTER TESTS','Choose a subject','Pick a section to browse its chapter tests.')}
+ <div class="branch-grid">${branches.map(([key,label])=>{const rows=groups.filter(g=>chapterBranchOf(g.parts[1])===key),count=rows.reduce((n,g)=>n+g.questions.length,0);return `<button class="branch-card" data-action="chapter-branch:${key}"><span class="collection-icon">${icon(key==='maths'?'chapter':key==='gk'?'bank':'layers',24)}</span><strong>${label}</strong><span>${rows.length} chapters · ${count} questions</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`}).join('')}${groups.some(g=>chapterBranchOf(g.parts[1])==='other')?`<button class="branch-card" data-action="chapter-branch:other"><strong>Other</strong><span>Additional topics</span><span class="text-link">View chapters ${icon('arrow',16)}</span></button>`:''}</div>`;
+ const label=branches.find(([key])=>key===chapterBranch)?.[1]||'Other',list=groups.map((g,i)=>({...g,index:i})).filter(g=>chapterBranchOf(g.parts[1])===chapterBranch);
+ return `${heading('CHAPTER TESTS',label,'Choose a chapter to practice.',btn('All subjects','chapter-branch:all','secondary'))}
+ <div class="group-grid">${list.map(g=>`<article class="group-card"><span class="collection-icon">${icon('chapter',22)}</span><div class="tags"><span>${esc(g.parts[0])}</span><span>${esc(g.parts[1])}</span></div><h3>${esc(g.parts[2]||'Unspecified chapter')}</h3><p>${g.questions.length} questions</p><div class="card-actions"><button class="btn primary" data-action="group:chapter:${g.index}:practice">Practice</button><button class="btn secondary" data-action="group:chapter:${g.index}:exam">${icon('clock',16)} Exam</button></div></article>`).join('')||empty('No chapters yet','Questions in this subject will appear when imported.')}</div>`;
 }
 function pyqSelect(id,label,options,value,placeholder){
  return `<label class="field"><span>${label}</span><select id="${id}"><option value="">${placeholder}</option>
@@ -149,8 +158,8 @@ function pyqList(kind){
  return pyqGroups(questions(),kind);
 }
 function pyqCatalogue(){
- const kind=location.hash.split('/')[1]==='sectional'?'sectional':'full', f=pyqFilters;
- const all=pyqList(kind), full=pyqList('full'), sectional=pyqList('sectional');
+ const kind='sectional', f=pyqFilters;
+ const all=pyqList(kind), sectional=pyqList('sectional');
  const inExam=g=>!f.exam||g.exam===f.exam;
  const years=[...new Set(all.filter(inExam).map(g=>g.year).filter(Boolean))].sort().reverse();
  const inYear=g=>inExam(g)&&(!f.year||g.year===f.year);
@@ -162,11 +171,8 @@ function pyqCatalogue(){
  const listing=displayKind==='subject'?pyqList('subject'):all;
  const visible=displayKind==='subject'?listing:filterPyqs(all,{...f,subject:kind==='sectional'?f.subject:''});
  const count=groups=>groups.filter(inExam).length;
- return `${heading('PREVIOUS YEAR QUESTIONS','PYQ tests','Browse full papers and subject sections from your question bank.',
-  btn('Build full test','build-full','secondary','plus'))}
- <div class="pyq-tabs" role="tablist" aria-label="PYQ type">
- <a role="tab" aria-selected="${kind==='full'}" class="${kind==='full'?'selected':''}" href="#pyqs">Full PYQ <span>${count(full)}</span></a>
- <a role="tab" aria-selected="${kind==='sectional'}" class="${kind==='sectional'?'selected':''}" href="#pyqs/sectional">Sectional <span>${count(sectional)}</span></a></div>
+ return `${heading('PREVIOUS YEAR QUESTIONS','PYQ tests','Browse sectional tests from your previous papers.',btn('Build full test','build-full','secondary','plus'))}
+ <div class="section-head"><h2>Sectional PYQs <span class="count">${count(sectional)}</span></h2></div>
  <div class="pyq-filters">
  ${pyqSelect('pyq-year','Year',years.map(x=>[x,x]),f.year,'All Years')}
  ${pyqSelect('pyq-tier','Tier / Paper',tiers.map(x=>[x,x]),f.tier,'All Tiers')}
@@ -261,23 +267,21 @@ function timeLeft(deadline){
 function finish(a){flushTiming();a.status='completed';a.completed=Date.now();a.updated_at=stamp();persist();closeModal();go('review/'+a.id);}
 function render(){
  flushTiming();
- const available=new Set(questions().map(q=>q.id));for(const id of selected)if(!available.has(id))selected.delete(id);
+ const available=new Set(questions().map(q=>q.id));
  for(const id of managedSelection)if(!available.has(id))managedSelection.delete(id);
  const raw=location.hash.slice(1)||'dashboard'; const [path,id]=raw.split('/');
  if(path==='bank')location.hash='management';
- if(['full','sectional','shifts'].includes(path)){
-  location.hash=path==='sectional'?'pyqs/sectional':'pyqs';
+ if(['full','sectional','shifts','custom'].includes(path)){
+  location.hash='pyqs';
  }
- route=path==='bank'?'management':['full','sectional','shifts'].includes(path)?'pyqs':
-  ['dashboard','management','pyqs','chapters','custom','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
+ route=path==='bank'?'management':['full','sectional','shifts','custom'].includes(path)?'pyqs':
+  ['dashboard','management','pyqs','chapters','history','notebook','settings','assessment','review'].includes(path)?path:'dashboard';
  activeId=id||null; menu=false;
  let content;
  switch(route){
  case 'management':content=bank();break;
- case 'custom':content=bank(true);break;
  case 'pyqs':content=pyqCatalogue();break;
- case 'shifts':content=collections('shift');break;
- case 'chapters':content=collections('chapter');break;
+ case 'chapters':content=chapterCatalogue();break;
  case 'history':content=historyPage();break;
  case 'notebook':content=notebookPanel(notebook(attempts(),questions()),notebookTab);break;
  case 'settings':content=settings();break;
@@ -286,7 +290,7 @@ function render(){
  default:content=dashboard();
  }
  shell(content);
- if(route==='management'||route==='custom') renderList(route==='custom');
+ if(route==='management') renderList();
  beginTiming();
 }
 function go(r){closeModal();if(location.hash==='#'+r) render();else location.hash=r;}
@@ -314,7 +318,7 @@ function configure(qs,title,mode,defaults={}){
 function importModal(){
  importText='';importFormat='csv';preview=null;previewPage=0;
  openModal('Import questions',`<div class="stack">
- <p class="muted">Upload one complete paper to populate PYQs, chapter tests, sectionals and the custom question picker. Missing subject and chapter labels receive local suggestions for review.</p>
+ <p class="muted">Upload one complete paper to populate PYQs, chapter tests and sectionals. Missing subject and chapter labels receive local suggestions for review.</p>
  <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers or a numbered Answer Key. Review the extracted text before importing.</p>
  <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
  <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
@@ -392,12 +396,13 @@ document.addEventListener('click',async e=>{
  try{
  switch(action){
  case 'menu':menu=!menu;{const m=menu;render();menu=m;document.querySelector('.sidebar').classList.toggle('open',m);if(m&&!document.querySelector('.scrim')){const b=document.createElement('button');b.className='scrim';b.dataset.action='menu';b.setAttribute('aria-label','Close navigation');document.querySelector('.sidebar').after(b);}else if(!m)document.querySelector('.scrim')?.remove();}break;
- case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList(route==='custom');break;
+ case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList();break;
  case 'go':go(args[0]);break;
  case 'account':go('settings');break;
  case 'close':closeModal();break;
- case 'manage-select':for(const q of matching())managedSelection.add(q.id);renderList(false);break;
- case 'manage-clear':managedSelection.clear();renderList(false);break;
+ case 'chapter-branch':chapterBranch=args[0]==='all'?'':args[0];render();break;
+ case 'manage-select':for(const q of matching())managedSelection.add(q.id);renderList();break;
+ case 'manage-clear':managedSelection.clear();renderList();break;
  case 'manage-edit':{
   if(!managedSelection.size)break;
   openModal('Edit selected labels',`<form id="manage-label-form" class="stack"><p class="muted">Update ${managedSelection.size} questions. Leave any field blank to keep its existing value.</p>
@@ -430,7 +435,6 @@ document.addEventListener('click',async e=>{
  }
  case 'group':{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
- case 'smart':openModal('Smart test generator',smartForm(questions()));break;
  case 'notebook-tab':notebookTab=args[0];render();break;
  case 'notebook-practice':{
   const rows=notebook(attempts(),questions()).filter(r=>notebookTab==='wrong'?r.wrong:notebookTab==='blank'?r.blank:notebookTab==='bookmarked'?r.q.bookmarked:notebookTab==='slow'?r.slow:r.wrong>=2);
@@ -455,8 +459,6 @@ document.addEventListener('click',async e=>{
   if(a.status==='completed'){finish(a);break;}if(nextSection(a)){persist();closeModal();render();}break;
  }
  case 'fullscreen':try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Full screen is unavailable on this device.');}catch{toast('Full screen is unavailable on this device.');}break;
- case 'configure-selected':configure(questions().filter(q=>selected.has(q.id)),'Custom test','exam');break;
- case 'clear-selection':selected.clear();render();break;
  case 'resume':go('assessment/'+args[0]);break;
  case 'review':go('review/'+args[0]);break;
  case 'answer':updateAttempt(a=>{a.answers[a.index]=Number(args[0]);});break;
@@ -478,7 +480,7 @@ document.addEventListener('click',async e=>{
   openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
  case 'confirm-demo':{const ids=new Set(questions().filter(q=>q.demo).map(q=>q.id));state.questions=state.questions.filter(q=>!ids.has(q.id));}persist();closeModal();render();toast('Demo questions removed.');break;
  case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
- case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};selected.clear();filters={search:'',exam:'',subject:'',chapter:''};persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
+ case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};managedSelection.clear();filters={search:'',exam:'',subject:'',chapter:''};persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
  case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
  case 'sync':{
   if(syncBusy)break;
@@ -505,7 +507,7 @@ document.addEventListener('input',e=>{
   else q[k]=k==='correct'?Number(t.value):t.value.trim();
   return;
  }
- if(t.id==='search'){filters.search=t.value;listPage=0;renderList(route==='custom');}
+ if(t.id==='search'){filters.search=t.value;listPage=0;renderList();}
  if(t.id==='import-data'){importText=t.value;preview=null;document.querySelector('#preview').innerHTML='';}
 });
 document.addEventListener('change',async e=>{
@@ -516,7 +518,7 @@ document.addEventListener('change',async e=>{
  if(t.id==='target-exam'){
   flushTiming();setPref('targetExam',t.value);
   pyqFilters={exam:'',year:'',tier:'',dateShift:'',subject:''};
-  filters={search:'',exam:'',subject:'',chapter:''};selected.clear();managedSelection.clear();reviewOnly=false;listPage=0;
+  filters={search:'',exam:'',subject:'',chapter:''};managedSelection.clear();reviewOnly=false;listPage=0;
   closeModal();
   if(route==='assessment'||route==='review')go('dashboard');else render();
   return;
@@ -534,10 +536,6 @@ document.addEventListener('change',async e=>{
   const v=presets[t.value];if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';}return;
  }
  if(['exam','subject','chapter'].includes(t.id)){filters[t.id]=t.value;listPage=0;render();return;}
- if(t.dataset.pick){
-  if(t.checked)selected.add(t.dataset.pick);else selected.delete(t.dataset.pick);
-  const b=document.querySelector('[data-action="configure-selected"]');if(b)b.textContent='Configure ('+selected.size+')';return;
- }
  if(t.id==='import-format'){importFormat=t.value;preview=null;document.querySelector('#preview').innerHTML='';document.querySelector('#text-metadata').hidden=importFormat!=='text';}
  if(t.id?.startsWith('meta-')){preview=null;document.querySelector('#preview').innerHTML='';}
  if(t.id==='import-file'&&t.files[0]){
@@ -556,7 +554,7 @@ document.addEventListener('change',async e=>{
  }
 });
 document.addEventListener('submit',async e=>{
- const form=e.target;if(!['test-form','add-form','auth-form','smart-form','prefs-form','full-form','manage-label-form'].includes(form.id))return;
+const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-form','manage-label-form'].includes(form.id))return;
  e.preventDefault();const fd=new FormData(form);
  try{
  if(form.id==='manage-label-form'){
@@ -575,16 +573,11 @@ document.addEventListener('submit',async e=>{
   configure(result.questions,'Full test · '+fd.get('exam'),'exam',{minutes:60});return;
  }
  if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));setPref('theme',fd.get('theme')||'dark');applyTheme();toast('Preferences saved.');return;}
- if(form.id==='smart-form'){
-  const rows=notebook(attempts(),questions()), qs=smartSelect(rows,Object.fromEntries(fd));
-  if(!qs.length){toast('No matching questions. Try broader filters.');return;}
-  configure(qs,'Smart practice test','practice');return;
- }
  if(form.id==='test-form'){
   let qs=[...modal.questions];
   if(fd.has('shuffle'))for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
   const a=makeAttempt(qs,{title:fd.get('title').trim(),mode:fd.get('mode'),minutes:Number(fd.get('minutes')),positive:Number(fd.get('positive')),negative:Number(fd.get('negative')),sectionMinutes:Number(fd.get('sectionMinutes'))});
-  state.attempts.push(a);persist();selected.clear();go('assessment/'+a.id);
+  state.attempts.push(a);persist();go('assessment/'+a.id);
  }else if(form.id==='add-form'){
   const editId=modal?.editId;
   const r=validateImport(JSON.stringify([Object.fromEntries(fd)]),'json',allQuestions().filter(q=>q.id!==editId));

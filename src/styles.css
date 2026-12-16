@@ -282,3 +282,30 @@ details summary{cursor:pointer;font-weight:650;color:var(--accent-dark);padding:
 .management-toolbar{margin-bottom:12px}
 .management-toolbar>span{color:var(--muted);font-size:14px;margin-right:4px}
 @media(max-width:600px){.management-summary .btn:first-of-type{margin-left:0}.management-toolbar .btn{font-size:13px;padding:8px 10px}}
+.branch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.branch-card{min-height:145px;padding:20px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left}
+.branch-card:hover{border-color:var(--accent);background:var(--soft)}
+.branch-card strong{font-size:20px}.branch-card>span:nth-last-child(2){color:var(--muted);font-size:14px}
+.branch-card .text-link{margin-top:auto;color:var(--accent-dark);font-size:14px;font-weight:650}
+.test-screen .page-heading{margin-bottom:16px}
+.test-screen .page-heading h1{font-size:clamp(23px,2.4vw,30px);line-height:1.2;letter-spacing:-.65px}
+.test-screen .page-heading p{font-size:13px;margin-top:5px}
+.test-screen .exam-panel{padding:20px}
+.test-screen .runner-top{margin-bottom:17px}
+.test-screen .prompt{font-size:clamp(18px,1.6vw,22px);line-height:1.45;letter-spacing:-.25px;margin-bottom:15px;font-weight:650}
+.test-screen .option{font-size:15px;line-height:1.45;padding:10px 12px;gap:10px}
+.test-screen .option span{width:26px;height:26px;font-size:12px}
+.test-screen .timer{font-size:13px}
+.test-screen .runner-actions{margin-top:16px;gap:7px}
+.test-screen .runner-actions .btn{font-size:13px;min-height:38px;padding:8px 11px}
+.test-screen .palette h3{font-size:15px}.test-screen .palette p{font-size:13px}
+.test-screen .review-row h3{font-size:15px;line-height:1.45}
+@media(max-width:760px){
+ .branch-grid{grid-template-columns:1fr;gap:10px}
+ .branch-card{min-height:122px;padding:16px}
+ .test-screen .exam-panel{padding:14px}
+ .test-screen .page-heading h1{font-size:23px}
+ .test-screen .prompt{font-size:18px;line-height:1.5}
+ .test-screen .option{font-size:14px;padding:9px 10px}
+ .test-screen .runner-actions .btn{font-size:12px;padding:7px 9px}
+}

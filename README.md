@@ -5,9 +5,9 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 ## Features
 
 - Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection. Numbered PDFs support inline answers or a trailing numbered Answer Key.
-- Browse full and sectional PYQs together, with exam, year, tier and date/shift filters. Chapter tests remain available separately.
+- Browse sectional PYQs, with exam, year, tier and date/shift filters. Chapter tests are grouped under Maths, Reasoning, English and GK.
 - Practice with immediate explanations or take a timed exam with configurable marks and penalties.
-- Select individual questions for custom tests, shuffle questions, mark for review and resume saved attempts.
+- Shuffle questions, mark for review and resume saved attempts.
 - Review scores and answer explanations, manage questions and export a local backup.
 - Responsive desktop and phone layouts, dark, light and system themes, installable PWA and offline app shell.
 
@@ -15,15 +15,15 @@ The initial questions are original examples labelled **Demo**. Remove them in Se
 
 ## Question Management
 
-Open **Question Management** in the sidebar to add or import questions, review suggested labels, edit or delete individual questions, and export questions for the selected target exam. Select multiple questions to update their paper or chapter labels or delete them together. Changes feed future PYQ, sectional, chapter and custom tests automatically. Completed results keep their original snapshots.
+Open **Question Management** in the sidebar to add or import questions, review suggested labels, edit or delete individual questions, and export questions for the selected target exam. Select multiple questions to update their paper or chapter labels or delete them together. Changes feed future PYQ, sectional and chapter tests automatically. Completed results keep their original snapshots.
 
 ## Target exam
 
-The Target exam selector is available in the header on every page. Select SSC GD, CGL, CHSL or another imported exam to scope the dashboard, PYQs, chapter tests, question bank, custom tests, history, notebook and statistics. All exams restores the combined view. The selection is saved on this device. Mixed-exam attempts appear in the All exams view only. Switching exams during a test preserves the attempt and returns to the dashboard.
+The Target exam selector is available in the header on every page. Select SSC GD, CGL, CHSL or another imported exam to scope the dashboard, PYQs, chapter tests, question management, history, notebook and statistics. All exams restores the combined view. The selection is saved on this device. Mixed-exam attempts appear in the All exams view only. Switching exams during a test preserves the attempt and returns to the dashboard.
 
 ## One paper, linked tests
 
-Import a shift once. Each question is stored once with a stable ID. PYQs groups it by exam, year, tier, date and shift, Sectional groups by subject, Chapter tests groups by chapter, and Custom test selects from the same bank. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
+Import a shift once. Each question is stored once with a stable ID. PYQs groups it by exam, year, tier, date, shift and subject. Chapter tests groups it by chapter under a main subject branch. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
 
 For a mixed PDF, enter the exam and paper details and leave subject and chapter blank. The importer suggests labels using local keyword rules. Review the suggestions and correct them in the paginated preview. Unrecognized questions are labelled Unclassified until edited. PDF layout and answer keys must be readable as text. Scanned PDFs need OCR beforehand. Cloud changes use **Settings → Sync now** across devices.
 
@@ -40,7 +40,7 @@ Open http://localhost:5173. No package installation is required. Use localhost o
 
 ## PYQ catalogue
 
-Open **PYQs** for Full PYQ and Sectional tabs. Full papers group questions by exam, year, tier, date and shift. Sectional papers also group by subject. The Section view selector can pool a subject across the currently filtered papers. Use the filters to narrow the list. Set the same labels on every question in a paper. Tier and ISO date are optional for older imports. Existing attempts remain available in Test history.
+Open **PYQs** to browse sectional tests grouped by paper and subject. The Section view selector can pool a subject across the currently filtered papers. Use the filters to narrow the list. Set the same labels on every question in a paper. Tier and ISO date are optional for older imports. Existing attempts remain available in Test history.
 
 ## Import questions
 
@@ -112,7 +112,6 @@ Run `npm test` and `node --check src/app.js`. The database migration and RLS pol
 
 - **Results** show marks, accuracy, attempted and skipped counts, penalties, time on questions, subject/chapter breakdowns, slow questions and answer explanations. Retrying the same question set also shows the previous score.
 - **Mistake notebook** collects incorrect, skipped, bookmarked, slow and repeatedly missed questions. Start a practice session from any list.
-- **Smart test** under Custom test samples questions by exam, year, shift, subject, chapter, difficulty and previous answers.
 - **Exam mode** supports Save & next, review flags, clear response, a question palette, fullscreen and optional subject timers. Section timers lock completed sections and continue against wall time while the app is closed.
 - **Study progress** shows daily goals, streaks, recent accuracy and weak chapters. Set the goal in Settings.
 - **English/Hindi** switches question text when a Hindi translation exists. Questions without a translation remain in English. Enter translations when editing a question or include them in imports.
@@ -124,6 +123,6 @@ SSC presets are editable study defaults. Check the current notification for the 
 
 Question timing measures time with the test visible. Older attempts have no timing data. Daily totals count answered questions in completed attempts on the completion date, including reattempts. Study preferences stay on this device. Questions, bookmarks and completed attempts use the existing manual cloud sync.
 
-## Full and sectional tests
+## Sectional tests and full mocks
 
-The unified PYQ catalogue shows imported papers and their subject sections. Open a card to choose practice or a timed exam. Test settings are editable. **Build full test** samples across subjects from one exam, without replacement. Imported papers may be incomplete, so check their subject and question counts before starting.
+The PYQ page lists subject sections from imported papers. Open a card to choose practice or a timed exam. **Build full test** creates a mixed mock by sampling across subjects from the selected exam. Full shift papers are not listed as a separate test type.
