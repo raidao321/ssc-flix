@@ -16,11 +16,11 @@ test('global target selector scopes pages and persists across navigation',async(
   await import('../src/app.js');
   await handlers.change({target:{id:'target-exam',value:'SSC GD'}});
   assert.equal(JSON.parse(store.get('testbank.workspace.v1')).prefs.targetExam,'SSC GD');
-  for(const route of ['dashboard','bank','pyqs','pyqs/sectional','chapters','custom','history','notebook','settings']){
+  for(const route of ['dashboard','bank','pyqs','pyqs/sectional','chapters','management','history','notebook','settings']){
    location.hash='#'+route;win.hashchange();
    assert.match(el('#app').innerHTML,/id="target-exam"/);
    assert.doesNotMatch(el('#app').innerHTML,/CGL unique prompt|CGL result/);
-   if(route==='bank'||route==='custom'){
+   if(route==='bank'||route==='management'){
     assert.match(el('#question-list').innerHTML,/GD unique prompt/);
     assert.doesNotMatch(el('#question-list').innerHTML,/CGL unique prompt/);
    }
