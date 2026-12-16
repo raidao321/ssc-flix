@@ -4,7 +4,7 @@ import * as cloud from './cloud.js';
 import {buildFullTest} from './catalog.js';
 import {pyqGroups,filterPyqs,dateShiftKey,dateShiftLabel,paperTitle,matchingAttempt} from './pyq.js';
 import {progress,summary,notebook,localized,nextSection,advanceClock} from './insights.js';
-import {progressPanel,resultPanel,reviewRows,notebookPanel} from './study-ui.js';
+import {progressPanel,resultPanel,reviewRows,notebookPanel} from './study-ui.js?v=11';
 
 const STORAGE='testbank.workspace.v1';
 function load(){
@@ -18,7 +18,7 @@ const prefs=()=>state.prefs||{lang:'en',goal:25};
 function applyTheme(){
  const theme=prefs().theme||'dark';
  const resolved=theme==='system'?(typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme;
- if(document.documentElement)document.documentElement.dataset.theme=resolved;
+ if(document.documentElement){document.documentElement.dataset.theme=resolved;document.querySelector('meta[name=theme-color]')?.setAttribute('content',resolved==='dark'?'#1c1f29':'#ffffff');}
 }
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let chapterBranch='', chapterYear='', state=load(), route='', menu=false, modal=null, filters={search:'',exam:'',subject:'',chapter:'',year:''}, importText='', importFormat='csv', preview=null, activeId=null, syncBusy=false;
@@ -788,4 +788,4 @@ window.addEventListener('pagehide',flushTiming);
 applyTheme();
 if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applyTheme);
 expire();render();
-if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
+if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn));
