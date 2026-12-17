@@ -85,3 +85,12 @@ A personal SSC preparation workspace that turns structured PYQs into reusable se
 - Centralize question imports, editing and bulk management.
 - Tune practice and exam screen typography for desktop and mobile layouts.
 - Provide dark, light and system appearance preferences and update the offline cache.
+
+## Phase 10 · Testbank interface and flow
+
+- Open Tests with the exam overview, subject cards, year selector and Papers, Chapters and Mixed tabs.
+- Use a settings panel on desktop and a bottom sheet for setup and question navigation on phones.
+- Keep pausable timed exams, first-choice practice feedback, flagged questions, filtered review and missed-question retries together.
+- Keep existing question management, study tools, manual sync and full mocks in Workspace.
+- Accept the CHSL 2025 offline HTML file through Import, preserving separate occurrences and storing scans locally.
+- Update light and dark appearance, installed app icons and the offline cache.

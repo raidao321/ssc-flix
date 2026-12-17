@@ -2,32 +2,26 @@
 
 A lightweight, personal SSC PYQ portal for importing questions, building tests and reviewing results. The app runs as static HTML, CSS and JavaScript on GitHub Pages. Local storage works without an account. Supabase provides optional private account sync.
 
-## Features
+## Start a test
 
-- Import CSV, JSON and selectable-text PDFs with a validation preview and duplicate detection. Numbered PDFs support inline answers or a trailing numbered Answer Key.
-- Browse sectional PYQs, with exam, year, tier and date/shift filters. Chapter tests are grouped under Maths, Reasoning, English and GK, with a year filter.
-- Practice with immediate explanations or take a timed exam with configurable marks and penalties.
-- Shuffle questions, mark for review and resume saved attempts.
-- Review scores and answer explanations, manage questions and export a local backup.
-- Responsive desktop and phone layouts, dark, light and system themes, installable PWA and offline app shell.
+1. Open **Tests**, choose an exam in the header and select a subject card. **All subjects** includes every subject in that paper.
+2. Select **Papers** for a date and shift, **Chapters** for a topic or **Mixed** to sample without replacement. Choose a year to narrow the pool. For a full year of Maths, use Mixed and select the largest available count.
+3. Set the mode, timer and marks in the side panel. On a phone, tap **Set up**. Marking rules are remembered for each exam.
+4. In **Exam**, selections are editable until submission or expiry. **Practice** is untimed and gives feedback on the first choice. Use keys 1–4 for answers and the left and right arrows to move. On a phone, tap the question count for the palette.
+5. **Pause → Save & exit** freezes the timer. An unpaused timed attempt continues against wall time. Return through Tests or History.
+6. Submit to see marks, accuracy and chapter results. Review all answers or filter by outcome or flag. **Retry wrong & skipped** starts a practice session from the missed questions.
 
-The initial questions are original examples labelled **Demo**. Remove them in Settings after importing your own PYQs.
+The header selector scopes the catalogue, management, history and progress. All exams shows the combined workspace, including attempts spanning multiple exams. Pause and exit a test to change exams. The initial **Demo** questions can be removed in Question Management.
 
-## Question Management
+## Import and manage questions
 
-Open **Question Management** in the sidebar to add or import questions, review suggested labels, edit or delete individual questions, and export questions for the selected target exam. Select multiple questions to update their paper or chapter labels or delete them together. Changes feed future PYQ, sectional and chapter tests automatically. Completed results keep their original snapshots.
+**Import** opens a CSV and Testbank HTML picker. It previews a per-subject count and the first question before you commit. Repeated rows are retained, including rows from a previously imported file. After import, Tests opens the first imported paper and selects its exam and subject.
 
-## Target exam
+The CHSL 2025 offline HTML format carries 244 Maths PYQs, 160 original practice questions and English and Hindi scans. The importer reads the embedded JSON arrays without executing the file. Scans are stored in IndexedDB only on that device. Keep the source HTML, since sync and JSON backups contain text and question metadata only. The offline app’s separate attempt history stays in its original browser storage.
 
-The Target exam selector is available in the header on every page. Select SSC GD, CGL, CHSL or another imported exam to scope the dashboard, PYQs, chapter tests, question management, history, notebook and statistics. All exams restores the combined view. The selection is saved on this device. Mixed-exam attempts appear in the All exams view only. Switching exams during a test preserves the attempt and returns to the dashboard.
+Open the sliders icon for **Workspace**. **Question Management** supports individual questions, paginated CSV, JSON and text-based PDF previews, duplicate checks, bulk label updates, deletion and export. For mixed PDFs, leave subject and chapter blank to get suggestions. Check suggested labels before saving.
 
-## One paper, linked tests
-
-Import a paper or question set once. Each question is stored once with a stable ID and reused by every catalogue. PYQs groups it by exam, year, tier, date, shift and subject; choose the year to isolate a set such as SSC CHSL 2025 Maths. Chapter tests group the same questions by chapter under Maths, Reasoning, English and GK, and the Year filter keeps questions from other years out of the test. The full-test builder also filters by exam and year before sampling across subjects. Edits and deletions immediately affect future test selections. Completed attempts retain their original question snapshots for accurate historical results.
-
-To import a complete year-and-subject set, give every question the same `exam` and `year` values (for example `SSC CHSL` and `2025`), set its subject to `Mathematics` or `Quantitative Aptitude`, and provide its correct `chapter`. The app stores the question once; PYQ, chapter and full-test catalogues draw from that shared bank. Sectional PYQs can pool a subject across the matching papers within the selected year, or be narrowed to a paper and shift.
-
-For a mixed PDF, enter the exam and paper details and leave subject and chapter blank. The importer suggests labels using local keyword rules. Review the suggestions and correct them in the paginated preview. Unrecognized questions are labelled Unclassified until edited. PDF layout and answer keys must be readable as text. Scanned PDFs need OCR beforehand. Cloud changes use **Settings → Sync now** across devices.
+A question has a stable ID. Papers group by exam, year, date, shift, tier and source. Chapter and mixed tests use the same records. Editing the bank changes future tests while completed attempts retain snapshots. The Workspace menu also contains full mocks, the mistake notebook, progress and settings.
 
 ## Run locally
 
@@ -39,10 +33,6 @@ npm start
 ```
 
 Open http://localhost:5173. No package installation is required. Use localhost or HTTPS for service workers and secure browser features.
-
-## PYQ catalogue
-
-Open **PYQs** to browse sectional tests grouped by paper and subject. The Section view selector can pool a subject across the currently filtered papers. Use the filters to narrow the list. Set the same labels on every question in a paper. Tier and ISO date are optional for older imports. Existing attempts remain available in Test history.
 
 ## Import questions
 
@@ -67,7 +57,7 @@ Answer: B
 Explanation: Add the two numbers.
 ```
 
-PDF extraction is best effort. Scanned pages need OCR first. Multi-column layouts, separate answer keys, diagrams and mathematical notation may require correction. Review extracted text and use CSV for mixed chapters or shifts. The importer does not infer answers or classify unlabelled questions. Imports are limited to 2,000 questions and 5 MB per file.
+PDF extraction is best effort. Scanned pages need OCR first. Multi-column layouts, separate answer keys, diagrams and mathematical notation may require correction. Review extracted text and use CSV for mixed chapters or shifts. Supply an answer key. Imports are limited to 2,000 questions and 5 MB per file, or 16 MB for the offline HTML format.
 
 ## Supabase
 
@@ -94,6 +84,9 @@ The workflow copies only the static app into the Pages artifact. All paths are r
 | Path | Purpose |
 | --- | --- |
 | `src/app.js` | Navigation, import UI, test runner and results |
+| `src/portal.js` | Test selection, runner, results and history views |
+| `src/visuals.js` | Icons, wordmark and header illustration |
+| `src/scans.js` | Offline bank reader and device-local scan storage |
 | `src/core.js` | Validation, grouping and scoring |
 | `src/pdf.js` | On-demand PDF extraction and numbered text parsing |
 | `src/cloud.js` | Supabase Auth and manual sync |
@@ -124,7 +117,3 @@ Optional CSV columns are `difficulty` (easy, medium or hard), `prompt_hi`, `opti
 SSC presets are editable study defaults. Check the current notification for the exam pattern before using them. Section limits apply per subject in the order those subjects first appear in the selected questions. With section timing enabled, the total duration is the sum of the section limits.
 
 Question timing measures time with the test visible. Older attempts have no timing data. Daily totals count answered questions in completed attempts on the completion date, including reattempts. Study preferences stay on this device. Questions, bookmarks and completed attempts use the existing manual cloud sync.
-
-## Sectional tests and full mocks
-
-The PYQ page lists subject sections from imported papers. Open a card to choose practice or a timed exam. **Build full test** creates a mixed mock by sampling across subjects from the selected exam and optional year. Full shift papers are not listed as a separate test type.

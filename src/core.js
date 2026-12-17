@@ -36,7 +36,7 @@ export function parseCSV(text) {
   });
 }
 
-export function validateImport(text, format, existing=[]) {
+export function validateImport(text, format, existing=[], {keepRepeats=false,onValid}={}) {
   let rows;
   try {
     rows=format==='json' ? JSON.parse(text) : parseCSV(text);
@@ -67,8 +67,9 @@ export function validateImport(text, format, existing=[]) {
     }
     if(JSON.stringify(q).length>12000){errors.push('Row '+(i+1)+': question is too long.');return;}
     const key=signature(q);
-    if(seen.has(key)){errors.push('Row '+(i+1)+': duplicate question.');return;}
-    seen.add(key); valid.push({...q,id:uid(),updated_at:stamp()});
+    if(!keepRepeats&&seen.has(key)){errors.push('Row '+(i+1)+': duplicate question.');return;}
+    seen.add(key); const row={...q,id:uid(),updated_at:stamp()};
+    onValid?.(row,i); valid.push(row);
   });
   return {valid,errors};
 }

@@ -1,5 +1,5 @@
-const CACHE='testbank-shell-v12';
-const FILES=['./','./index.html','./src/app.js?v=12','./src/core.js','./src/classify.js','./src/scope.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js?v=11','./src/pdf.js','./src/cloud.js','./src/config.js','./src/styles.css?v=12','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='testbank-shell-v13';
+const FILES=['./','./index.html','./src/app.js?v=13','./src/core.js','./src/core.js?v=13','./src/classify.js','./src/scope.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js?v=13','./src/visuals.js','./src/portal.js','./src/scans.js','./src/pdf.js','./src/cloud.js','./src/config.js','./src/styles.css?v=13','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(file=>new Request(file,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('testbank-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
