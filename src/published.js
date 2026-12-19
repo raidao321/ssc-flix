@@ -1,11 +1,12 @@
 // Only this reviewed edition is offered on first visit. Private uploads are never published here.
-export const edition='chsl-maths-2025-v1';
+const previous='chsl-maths-2025-v1';
+export const edition='chsl-maths-2025-v2';
 export const exam='SSC CHSL';
 export const publishedAt='2026-12-01T00:00:00.000Z';
-export const untouched=q=>q.edition===edition&&q.updated_at===publishedAt;
+export const untouched=q=>(q.edition===edition||q.edition===previous)&&q.updated_at===publishedAt;
 const fields=['id','exam','year','tier','subject','chapter','date','shift','num','page','prompt','options','correct','explanation'];
 export const publicPath='/rest/v1/tb_published_questions?select='+fields.join(',')+
- '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=date.asc,shift.asc,num.asc&limit=475';
+ '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=date.asc,shift.asc,num.asc&limit=717';
 
 export function readEdition(rows){
  const ids=new Set(),papers=new Map();
@@ -19,8 +20,14 @@ export function readEdition(rows){
   }
   ids.add(q.id);papers.set(key,q.num);
  }
- if(papers.size!==19||[...papers.values()].some(last=>last!==75))throw Error('Incomplete question set');
- return rows.map(row=>({...Object.fromEntries(fields.map(k=>[k,row[k]])),kind:'PYQ',edition,updated_at:publishedAt}));
+ // Accept the previous complete download during rollout, but keep it eligible for refresh.
+ const legacy=rows.length===475;
+ const partial='2025-11-21|1';
+ if(papers.size!==(legacy?19:29)||(!legacy&&papers.get(partial)!==67)||
+    [...papers].some(([key,last])=>last!==(!legacy&&key===partial?67:75))){
+  throw Error('Incomplete question set');
+ }
+ return rows.map(row=>({...Object.fromEntries(fields.map(k=>[k,row[k]])),kind:'PYQ',edition:legacy?previous:edition,updated_at:publishedAt}));
 }
 
 // Keep local edits, deletion records, bookmarks and scan IDs. Earlier HTML imports
@@ -39,6 +46,6 @@ export function addEdition(state,rows){
  const extra=rows.filter(q=>!ids.has(q.id));
  const prefs=state.prefs||{};
  const first=prefs.targetExam===undefined&&!state.attempts.length&&local.every(q=>q.demo||q.exam===exam);
- return {...state,questions:local.concat(extra),publishedEdition:edition,
+ return {...state,questions:local.concat(extra),publishedEdition:rows[0].edition,
   prefs:first?{...prefs,targetExam:exam,subject:'Maths'}:prefs};
 }

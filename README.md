@@ -4,7 +4,7 @@ A lightweight, personal SSC PYQ portal for importing questions, building tests a
 
 ## Public questions
 
-A new visitor opens directly to SSC CHSL 2025 Maths. The first visit downloads 475 English questions and their answer keys from the read-only Supabase table `tb_published_questions`. The browser saves the edition locally for offline practice. Visitors can take all 19 timed papers, practise individual chapters, or generate a mixed test without an account.
+A new visitor opens directly to SSC CHSL 2025 Maths. The first visit downloads 717 English questions and their answer keys from the read-only Supabase table `tb_published_questions`. The browser saves the edition locally for offline practice. Visitors can take 28 complete Maths sections and one partial section (21 November, Shift 1, Q51–67), practise any of 17 chapters, or generate a mixed test without an account.
 
 Only the reviewed edition is public. This table is an independent snapshot with no account, bookmark or attempt columns. Normal imports, edits and sync operations never publish to it. For a new installation, apply the schema migrations and populate the public table separately. Change the edition identifier and validation counts in `src/published.js` when replacing the snapshot.
 

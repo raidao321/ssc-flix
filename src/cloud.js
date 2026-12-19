@@ -1,4 +1,4 @@
-import {publicPath,readEdition,untouched} from './published.js';
+import {publicPath,readEdition,untouched} from './published.js?v=16';
 import {config} from './config.js';
 const SESSION='testbank.session.v1';
 function session(){try{return JSON.parse(localStorage.getItem(SESSION)||'null');}catch{return null;}}

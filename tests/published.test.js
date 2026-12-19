@@ -57,3 +57,37 @@ test('optional sync uploads only personal changes, retaining the rest locally',a
  const merged=await syncCollection('tb_questions',rows);
  assert.equal(merged.length,475);assert.equal(sent.length,1);assert.equal(sent[0].id,rows[4].id);
 });
+
+const expanded=sample.concat(Array.from({length:242},(_,i)=>({
+ ...sample[i],id:crypto.randomUUID(),page:201+Math.floor(i/3),
+ date:i<225?'2025-11-'+(22+Math.floor(i/25)):'2025-11-21',num:51+i%25
+})));
+test('the new download contains 28 complete sections and only the known partial section',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  const limit=Number(new URL(url).searchParams.get('limit'));
+  return new Response(JSON.stringify(expanded.slice(0,limit)));
+ });
+ const rows=await publicQuestions();
+ assert.equal(rows.length,717);
+ const papers=catalogue(rows,{tab:'papers',subject:'Maths'},'SSC CHSL').list;
+ assert.equal(papers.filter(r=>r.questions.length===25).length,28);
+ assert.deepEqual(papers.filter(r=>r.questions.length!==25).map(r=>[r.date,r.questions.length]),[['2025-11-21',17]]);
+ assert.throws(()=>readEdition(expanded.slice(0,-1)));
+ assert.throws(()=>readEdition(expanded.map(q=>q.date==='2025-11-21'?{...q,shift:'2'}:q)));
+});
+test('an offline copy gains 242 questions once and retains history, preferences and local edits',()=>{
+ const before=addEdition({questions:[],attempts:[{id:'past'}],prefs:{targetExam:'SSC GD'}},readEdition(sample));
+ before.questions[0]={...before.questions[0],bookmarked:true,updated_at:'2026-12-19T01:00:00Z'};
+ before.questions[1]={...before.questions[1],deleted:true,updated_at:'2026-12-19T02:00:00Z'};
+ const rows=readEdition(expanded);
+ const after=addEdition(before,rows);
+ assert.notEqual(after.publishedEdition,before.publishedEdition);
+ assert.equal(after.publishedEdition,rows[0].edition);
+ assert.equal(after.questions.length,717);
+ assert.equal(after.questions[0].bookmarked,true);
+ assert.equal(after.questions[1].deleted,true);
+ assert.equal(after.questions.filter(untouched).length,715);
+ assert.equal(after.prefs.targetExam,'SSC GD');
+ assert.equal(after.attempts[0].id,'past');
+ assert.equal(addEdition(after,rows).questions.length,717);
+});

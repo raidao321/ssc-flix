@@ -1,8 +1,8 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
 import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt,demoQuestions} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
-import * as cloud from './cloud.js?v=15';
-import {edition,exam as publicExam,addEdition} from './published.js';
+import * as cloud from './cloud.js?v=16';
+import {edition,exam as publicExam,addEdition} from './published.js?v=16';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=13';
 import * as portal from './portal.js?v=15';
