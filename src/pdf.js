@@ -1,26 +1,3 @@
-// PDF.js is loaded only when a PDF is selected.
-export async function extractPDF(file) {
-  const pdfjs=await import('../vendor/pdfjs/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc=new URL('../vendor/pdfjs/pdf.worker.min.mjs',import.meta.url).href;
-  const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
-  try{
-    if(doc.numPages>150) throw Error('Split PDFs into at most 150 pages.');
-    const pages=[];
-    for(let n=1;n<=doc.numPages;n++){
-      const page=await doc.getPage(n), content=await page.getTextContent();
-      const lines=[];
-      for(const item of content.items){
-        if(!('str' in item)||!item.str.trim())continue;
-        const x=item.transform[4], y=item.transform[5];
-        let line=lines.find(l=>Math.abs(l.y-y)<2);
-        if(!line){line={y,items:[]};lines.push(line);}
-        line.items.push({x,text:item.str});
-      }
-      pages.push(lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.x-b.x).map(i=>i.text).join(' ')).join('\n'));
-    }
-    return pages.join('\n');
-  }finally{await doc.destroy();}
-}
 // Numbered questions can have inline answers or a trailing numbered answer key.
 export function parseQuestionText(text,metadata){
  const source=String(text||'').replace(/\r\n?/g,'\n');

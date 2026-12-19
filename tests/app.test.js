@@ -1,6 +1,8 @@
+import {database} from './private-db.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-test('local app renders and completes a practice session',async()=>{
+test('private app renders and completes a practice session',async()=>{
+ const db=database({questions:(await import('../src/core.js')).demoQuestions().map(q=>({...q,exam:'SSC CHSL'})),attempts:[]});
  const handlers={},win={},store=new Map(),elements=new Map();
  function element(id){
   if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',classList:{add(){},remove(){},toggle(){}},querySelector(){return {focus(){}};}});
@@ -26,7 +28,7 @@ test('local app renders and completes a practice session',async()=>{
   win.hashchange();assert.match(element('#app').innerHTML,/PRACTICE MODE/);
   await click('answer:0');await click('mark-next');await click('submit');await click('finish');win.hashchange();
   assert.match(element('#app').innerHTML,/Subject breakdown/);
-  const state=JSON.parse(store.get('testbank.workspace.v1'));assert.equal(state.attempts[0].status,'completed');assert.equal(state.attempts[0].answers[0],0);
+  await new Promise(setImmediate);assert.equal(store.has('testbank.workspace.v1'),false);const state=db;assert.equal(state.attempts[0].status,'completed');assert.equal(state.attempts[0].answers[0],0);
   location.hash='#notebook';win.hashchange();assert.match(element('#app').innerHTML,/Mistake notebook/);
  }finally{globalThis.setInterval=interval;}
 });

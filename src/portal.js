@@ -35,10 +35,9 @@ export function header({page,exam,exams,dark,saved}){
  <nav aria-label="Main">
  ${button(ic('tests')+'Tests','go:tests',page==='tests'?'on':'')}
  ${button(ic('history')+'History','go:history',history?'on':'')}
- ${button(ic('upload')+'Import','import-file','')}
  ${button(ic('settings',19)+'<span>Workspace</span>','workspace',!history&&page!=='tests'?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
  </nav></div>
- <div class="row tools"><span class="row status">${ic('save',16)}${saved?'Saved locally':'Session only'}</span>
+ <div class="row tools"><span class="row status">${ic('save',16)}<span data-sync>${saved?'Synced':'Sync pending'}</span></span>
  <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>${theme(dark)}</div></div></header>`;
 }
 
@@ -130,15 +129,14 @@ export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
  <div class="eyebrow">PERSONAL TEST BANK</div><h1>${esc(exam||'All exams')}</h1>
  <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
  <div class="coverage"><div class="track"><div style="width:${percent}%"></div></div><small>${n} of ${qs.length} attempted${n?` · <strong>${percent}%</strong>`:''}</small></div></section>
- ${saved?'':'<div class="notice">Storage unavailable. Keep this page open to retain this session.</div>'}
  ${live?`<div class="between notice"><div><b>${esc(live.title)}</b><small>${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${live.deadline?'Timer running':live.paused?'Paused':'In progress'}</small></div>${button('Resume '+ic('arrow'),'resume:'+live.id,'primary')}</div>`:''}
  <div class="subjects" id="pyq-subject" role="group" aria-label="Sectional PYQs">${options.map((s,k)=>button(`<span class="symbol">${ic(['grid','math','reason','book','globe'][k]||'book',21)}</span><span>${esc(s||'All subjects')}<small>${quantity(k?counts.get(s)||0:qs.length)}</small></span>`,'subject:'+k,'subject '+(ui.subject===s?'on':''),`aria-pressed="${ui.subject===s}"`)).join('')}</div>
  <div class="layout"><section aria-label="PYQ tests"><div class="catalog-tools"><div class="between catalog"><div class="tabs">${tabs.map((t,i)=>button(ic(['date','book','mix'][i])+t,'tab:'+t.toLowerCase(),ui.tab===t.toLowerCase()?'on':'',`aria-pressed="${ui.tab===t.toLowerCase()}"`)).join('')}</div>
  <select id="pyq-year" aria-label="Paper year" ${years.length?'':'hidden'}>${option('','All years',ui.year)}${years.map(y=>option(y,y,ui.year)).join('')}</select></div>
  ${ui.tab!=='mixed'&&list.length>=12?`<label class="catalog-search">${ic('search',17)}<input type="search" id="find-test" aria-label="Search ${ui.tab}" placeholder="${ui.tab==='papers'?'Find a date or shift':'Find a chapter'}" autocomplete="off"><span id="match-count" aria-live="polite">${list.length} ${ui.tab}</span></label>`:''}</div>
- <div id="list" class="card list">${size?content:`<div class="pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or import questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}${button('Import questions','import-file','plain')}</div></div>`}</div>
+ <div id="list" class="card list">${size?content:`<div class="pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or add questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}</div></div>`}</div>
  <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
- ${qs.length&&qs.every(q=>q.demo)?`<div class="demo-note">${ic('upload',20)}<div><b>Try a sample or add your own papers</b><small>Choose Import for CSV or your CHSL 2025 Testbank HTML file.</small></div></div>`:size?'<small class="caption">Practice sets contain original questions. Imported papers use your own answer keys.</small>':''}</section>
+ </section>
  ${size?`<aside class="panel card pad setup" aria-label="Test settings">${setup(ui,model)}</aside>`:''}</div>
  ${size?`<div class="dock between mob" id="mobile">${dock(ui,model)}</div>`:''}</main>`;
 }

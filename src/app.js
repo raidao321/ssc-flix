@@ -1,24 +1,70 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
-import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt,demoQuestions} from './core.js?v=13';
+import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
-import * as cloud from './cloud.js?v=18';
-import {edition,exam as publicExam,addEdition} from './published.js?v=18';
+import * as cloud from './cloud.js?v=19';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=13';
-import * as portal from './portal.js?v=15';
-import {readOfflineBank,storeScans,showScans} from './scans.js';
-
-const STORAGE='testbank.workspace.v1';
-function load(){
-  try {const v=JSON.parse(localStorage.getItem(STORAGE)); if(v && Array.isArray(v.questions)&&Array.isArray(v.attempts)) return v;} catch{}
-  return {questions:demoQuestions(),attempts:[],name:'My workspace'};
+import * as portal from './portal.js?v=19';
+const root=document.querySelector('#app');
+try{localStorage.removeItem('testbank.session.v1');}catch{}
+async function boot(){
+ root.innerHTML='<main class="gate" role="status">Opening your workspace…</main>';
+ try{
+  await cloud.authorize();
+  const [questions,attempts]=await Promise.all([cloud.read('tb_questions'),cloud.read('tb_attempts')]);
+  questions.sort((a,b)=>(a.num||0)-(b.num||0));
+  mount(cloud.currentUser(),{questions,attempts});
+ }catch(err){login(err.message);}
 }
+function login(error=''){
+ root.innerHTML=`<main class="gate"><section class="card private-login">
+ <img src="./assets/icon.svg" alt="" width="48" height="48">
+ <div class="eyebrow">TESTBANK · PRIVATE</div><h1>Sign in to study</h1>
+ <p>Access your SSC papers, saved tests and results.</p>
+ <form class="stack" id="login">
+ <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="username" placeholder="Your email address"></label>
+ <label class="field"><span>Password</span><input name="password" type="password" required autocomplete="current-password" placeholder="Your password"></label>
+ <div role="alert">${esc(error)}</div>
+ <button class="btn primary" type="submit">Sign in</button></form></section></main>`;
+ const form=document.querySelector('#login');
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const button=form.querySelector('button');
+  button.disabled=true;button.textContent='Signing in…';
+  try{
+   await cloud.signIn(form.elements.email.value.trim(),form.elements.password.value);
+   form.reset();await boot();
+  }catch(err){login(err.message);}
+ };
+}
+if(cloud.currentUser())await boot();else login();
+function mount(user,state){
+ const prefKey='testbank.preferences.'+user.id;
+ const pendingKey='testbank.pending.'+user.id;
+ const known={questions:new Map(),attempts:new Map()};
+ for(const kind of Object.keys(known))for(const row of state[kind])known[kind].set(row.id,row.updated_at);
+ const byId=new Map(state.questions.map(q=>[q.id,q]));
+ try{
+  const legacy=JSON.parse(localStorage.getItem('testbank.workspace.v1')||'null');
+  const mine=legacy&&(!legacy.accountId||legacy.accountId===user.id);
+  state.prefs=JSON.parse(localStorage.getItem(prefKey)||'null')||(mine&&legacy.prefs)||{targetExam:state.questions.some(q=>q.exam==='SSC CHSL')?'SSC CHSL':'',lang:'en',goal:25};
+  const recovered=JSON.parse(sessionStorage.getItem(pendingKey)||'[]');
+  const ids=new Set(known.attempts.keys());
+  for(const row of [...recovered,...(mine?legacy.attempts||[]:[])]){
+   if(!/^[0-9a-f-]{36}$/i.test(row.id)||ids.has(row.id)||row.deleted||!row.questions?.length)continue;
+   const questions=row.questions.map(q=>byId.get(q.id||q));
+   if(!questions.every(Boolean))continue;
+   ids.add(row.id);
+   state.attempts.push({...row,questions,updated_at:stamp()});
+  }
+ }catch{}
+
 let managedSelection=new Set(), reviewOnly=false, bankExpanded=false;
-let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0, previewPage=0;
+let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
-let state=load(),route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
-let importText='',importFormat='csv',preview=null,activeId=null,syncBusy=false,saved=true;
+let route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
+let activeId=null,syncBusy=false,saved=true;
 let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false,pendingStart=null;
 const ui={tab:'papers',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
@@ -58,15 +104,73 @@ const questions=()=>scopedQuestions(state.questions,targetExam());
 const questionYear=q=>String(q.year||(/^\d{4}-\d{2}-\d{2}/.test(q.date)?q.date.slice(0,4):''));
 const attempts=()=>scopedAttempts(state.attempts,targetExam());
 const active=()=>attempts().filter(a=>a.status==='active');
-function persist(){
- try{localStorage.setItem(STORAGE,JSON.stringify(state));saved=true;return true;}
- catch{saved=false;toast('Could not save on this device. Export a backup in Settings and free up space.');return false;}
+let sending=null;
+function dirty(kind){
+ return state[kind].filter(x=>(kind==='questions'||x.deleted||x.status==='completed')&&
+  (!known[kind].has(x.id)||known[kind].get(x.id)!==x.updated_at));
 }
+function checkpoint(){
+ try{
+  localStorage.setItem(prefKey,JSON.stringify(prefs()));
+  const rows=[...activeAll(),...dirty('attempts')];
+  sessionStorage.setItem(pendingKey,JSON.stringify(rows.map(a=>({...a,questions:a.questions.map(q=>q.id)}))));
+ }catch{toast('Storage full. Keep this tab open until synced.');}
+}
+function activeAll(){return state.attempts.filter(a=>!a.deleted&&a.status==='active');}
+function status(value){
+ saved=value==='Synced';
+ const el=document.querySelector('[data-sync]');
+ if(el)el.textContent=value;
+}
+async function flush(){
+ if(sending)return sending;
+ sending=(async()=>{
+  try{
+   for(;;){
+    const kind=dirty('attempts').length?'attempts':'questions';
+    const batch=dirty(kind).slice(0,kind==='attempts'?5:100);
+    if(!batch.length)break;
+    status('Syncing…');
+    const copies=structuredClone(batch);
+    await cloud.write('tb_'+kind,copies);
+    for(const row of copies)known[kind].set(row.id,row.updated_at);
+    checkpoint();
+   }
+   status('Synced');return true;
+  }catch{
+   status('Sync pending');toast('Sync pending. Keep this tab open and retry in Settings.');return false;
+  }
+ })();
+ try{return await sending;}finally{sending=null;}
+}
+function persist(){
+ checkpoint();
+ if(dirty('attempts').length||dirty('questions').length)void flush();
+ return true;
+}
+async function refreshHistory(){
+ if(syncBusy||!await flush())return;
+ syncBusy=true;
+ try{
+  const rows=await cloud.read('tb_attempts');
+  const local=new Map(state.attempts.map(a=>[a.id,a]));
+  for(const row of rows){
+   const old=local.get(row.id);
+   if(old&&(!known.attempts.has(row.id)||known.attempts.get(row.id)!==old.updated_at||Date.parse(old.updated_at)>Date.parse(row.updated_at)))continue;
+   local.set(row.id,row);known.attempts.set(row.id,row.updated_at);
+  }
+  state.attempts=[...local.values()];
+  if(!modal&&['history','tests','progress','notebook','settings'].includes(route))render();
+ }finally{syncBusy=false;}
+}
+window.addEventListener('beforeunload',e=>{
+ if(dirty('attempts').length||dirty('questions').length){e.preventDefault();e.returnValue=true;}
+});
+
 function toast(message){const el=document.querySelector('#toast');el.textContent=message;el.classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('visible'),3500);}
 const btn=(label,action,kind='secondary',ic='')=>`<button class="btn ${kind}" data-action="${action}">${ic?icon(ic,17):''}${label}</button>`;
 const empty=(title,desc,action='')=>`<div class="empty"><div class="empty-icon">${icon('bank',24)}</div><h3>${title}</h3><p>${desc}</p>${action}</div>`;
 const heading=(eyebrow,title,desc,actions='')=>`<div class="page-heading"><div><div class="eyebrow">${eyebrow}</div><h1>${title}</h1><p>${desc}</p></div><div class="heading-actions">${actions}</div></div>`;
-
 const current=()=>{
  if(!activeId)return null;
  const a=state.attempts.find(x=>x.id===activeId);
@@ -89,26 +193,7 @@ function selectExam(value){
 function top(){
  return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved});
 }
-let loadingEdition=null,editionError=false;
-function inPublicScope(){return !targetExam()||targetExam()===publicExam;}
-function loadPublicQuestions(){
- if(loadingEdition||state.publishedEdition===edition||!inPublicScope()||typeof window.fetch!=='function')return;
- editionError=false;
- loadingEdition=cloud.publicQuestions().then(rows=>{
-  state=addEdition(state,rows);
-  ui.subject=prefs().subject??ui.subject;
-  readRules();persist();
- }).catch(()=>{editionError=true;}).finally(()=>{
-  loadingEdition=null;
-  if(route==='tests'||(route==='management'&&!modal))render();
- });
-}
-function home(){
- if(loadingEdition&&inPublicScope()&&!questions().some(q=>!q.demo)){
-  return '<main class="wrap"><div class="card empty" role="status">Loading SSC CHSL Maths papers…</div></main>';
- }
- const warning=editionError&&inPublicScope()?`<div class="notice between" role="alert">Couldn’t load the SSC CHSL papers. Check your connection. ${btn('Retry','retry-papers')}</div>`:'';
-
+function home(){const warning='';
  const qs=questions();
  model=portal.catalogue(qs,ui,targetExam());
  return portal.testsPage({qs,done:done(),live:liveAttempts()[0],ui,model,exam:targetExam(),saved,warning});
@@ -189,7 +274,7 @@ function workspace(){
  ${btn('Build full test','build-full','plain','layers')}
  ${btn('Mistake notebook','go:notebook','plain','star')}
  ${btn('Study progress','go:progress','plain','history')}
- ${btn('Settings &amp; cloud sync','go:settings','plain','sliders')}</div>`);
+ ${btn('Settings &amp; cloud sync','go:settings','plain','sliders')}${btn('Sign out','signout','plain')}</div>`);
 }
 const quantity=(n,label='question')=>n+' '+label+(n===1?'':'s');
 function unique(key,qs=questions()){return [...new Set(qs.map(q=>key==='year'?questionYear(q):q[key]).filter(Boolean))].sort();}
@@ -206,12 +291,12 @@ function resetBank(){
 function bank(){
  const f=filters;
  const activeFilters=[f.exam,f.year,f.subject,f.chapter,reviewOnly].filter(Boolean).length;
- const actions=btn('Add question','add','secondary','plus')+btn('Import questions','import','primary','upload');
+ const actions=btn('Add question','add','primary','plus');
  const total=questions().length, pending=questions().filter(q=>q.classificationReview).length;
  return `${heading('CONTENT MANAGEMENT','Question Management','Edit the questions shared by your tests.',actions)}
  <div class="management-summary"><span><strong>${total}</strong> Questions</span><span><strong>${pending}</strong> Labels to review</span>
  <button class="btn secondary" data-action="export-questions">Export questions</button>
- ${questions().some(q=>q.demo)?btn('Remove demo questions','remove-demo'):''}</div>
+ </div>
  <div class="panel filters"><label class="field search-field"><span>Search</span><input type="search" id="search" placeholder="Search questions or topics" value="${esc(f.search)}"></label>
  <button class="btn secondary filter-toggle" data-action="toggle-bank" aria-expanded="${bankExpanded}" aria-controls="bank-options">${icon('sliders',16)} Filters${activeFilters?' ('+activeFilters+')':''}</button>
  <div id="bank-options" class="bank-options ${bankExpanded?'expanded':''}">
@@ -241,11 +326,11 @@ function renderList(){
  <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${esc(q.prompt)}</h3>
  <small>${esc([questionYear(q),q.tier,q.date,q.shift].filter(Boolean).join(' · '))}</small></div>
  <div class="row-tools"><button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark" aria-pressed="${!!q.bookmarked}">${icon('star',18)}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">${icon('edit',17)}</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button></div></article>`).join('')}</div>
- ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change the filters or import questions for this exam.',btn('Reset filters','reset-bank'));
+ ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change the filters or add a question for this exam.',btn('Reset filters','reset-bank'));
 }
 function fullBuilder(){
  const exams=unique('exam').sort((a,b)=>Number(a==='Demo')-Number(b==='Demo'));
- if(!exams.length){toast('Import questions first.');return;}
+ if(!exams.length){toast('Add questions first.');return;}
  openModal('Build a full test',`<form id="full-form" class="stack"><p class="muted">Sample questions from at least two subjects. Set each subject’s question count, or use 0 to exclude it.</p>
  <label class="field"><span>Exam</span><select id="full-exam" name="exam">${exams.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></label>
  <label class="field"><span>Year</span><select id="full-year" name="year"><option value="">All years</option>${unique('year',questions().filter(q=>q.exam===exams[0])).sort().reverse().map(y=>`<option value="${esc(y)}">${esc(y)}</option>`).join('')}</select></label>
@@ -262,18 +347,15 @@ function renderQuotas(exam,year=''){
  }).join('');
 }
 function settings(){
- const u=cloud.currentUser();
- return `${heading('WORKSPACE','Settings','Manage your account, sync and local data.')}
- <section class="panel settings-panel"><h2>Cloud sync</h2><p>SSC CHSL Maths papers are available without signing in. Sign in only to sync personal questions and completed attempts across devices. Sync combines this device’s data with the signed-in account. Scans stay on the importing device.</p>
- ${u?`<div class="account-line"><strong>${esc(u.email)}</strong><div class="card-actions">${btn(syncBusy?'Syncing…':'Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div>`:`<form id="auth-form" class="stack"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label><div class="card-actions"><button class="btn primary" name="intent" value="signin">Sign in</button><button class="btn secondary" name="intent" value="signup">Create account</button></div></form>`}</section>
+ return `${heading('WORKSPACE','Settings','Manage your account and study preferences.')}
+ <section class="panel settings-panel"><h2>Private account</h2><p>Completed tests and question edits sync automatically. Open History to refresh results from other devices. Finish any active test before signing out.</p>
+ <div class="account-line"><strong>${esc(user.email)}</strong><div class="card-actions">${btn('Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div></section>
  <section class="panel settings-panel"><h2>Study preferences</h2>
  <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
  <label class="field"><span>Appearance</span><select name="theme">${[["dark","Dark"],["light","Light"],["system","System"]].map(([v,l])=>`<option value="${v}" ${(prefs().theme||'system')===v?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Question language</span><select name="lang"><option value="en" ${prefs().lang!=='hi'?'selected':''}>English</option><option value="hi" ${prefs().lang==='hi'?'selected':''}>Hindi when available</option></select></label><button class="btn primary">Save preferences</button></form></section>
- <section class="panel settings-panel"><h2>Local workspace</h2><p>Export a backup of all exams, question text and attempts. Keep your original HTML file for scans. Removing demo questions leaves your own imports intact.</p><div class="card-actions">${btn('Export backup','export')}${btn('Reset local workspace','reset')}</div></section>
- <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. The app shell and local tests work offline after the first visit. Cloud sync requires a connection.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
+ <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. Connect to the internet to sign in and load your papers.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
 }
-
 function render(){
  flushTiming();
  if(managedSelection.size){
@@ -321,11 +403,7 @@ function render(){
  }
  app.innerHTML=standalone?content:top()+(content.startsWith('<main')?content:`<main class="wrap auxiliary">${content}</main>`);
  if(route==='management')renderList();
- if(standalone){
-  centerActive();
-  const q=a.questions[route==='solutions'?reviewIndex:a.index];
-  if(q.hasScan&&format!=='en')showScans(q.id,format,zoom);
- }
+ if(standalone)centerActive();
  beginTiming();
 }
 function go(r){
@@ -338,7 +416,6 @@ function openModal(title,content,locked=false){
  app.inert=true;document.body.classList.add('modal-open');overlay.querySelector('input,textarea,select,button:not([hidden])')?.focus();
 }
 function closeModal(){
- if(overlay.querySelector('#file')?.isConnected)preview=null;
  const trigger=modal?.trigger;
  modal=null;app.inert=false;overlay.innerHTML='';document.body.classList.remove('modal-open');
  if(trigger?.isConnected)trigger.focus({preventScroll:true});
@@ -360,131 +437,6 @@ function configure(qs,title,mode,defaults={}){
  <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
  <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
  modal.questions=qs;
-}
-
-
-function quickImport(){
- preview=null;
- openModal('Import questions',`<div class="gap">
- <p>Use the Testbank CSV template. Exam, date, shift and subject determine where each row appears.</p>
- <small>SSC CHSL, GD, CGL, MTS or CPO<br>Maths, Reasoning, English or General Awareness<br>Dates in YYYY-MM-DD format · Answers A–D</small>
- ${btn('Download CSV template','template','plain')}
- <label class="field">CSV or CHSL 2025 Testbank HTML<input id="file" type="file" accept=".csv,.html,.htm,text/csv,text/html"></label>
- <div id="quick-preview" role="status">Repeated rows are kept. Use Question Management for PDF, JSON and bulk edits.</div>
- <div class="actions">${btn('Cancel','close')}<button id="commit" class="primary" data-action="quick-commit" disabled>Import rows</button></div>
- ${btn('Question Management','go:management','flat')}</div>`);
-}
-async function previewQuick(file,input){
- const out=document.querySelector('#quick-preview'),commit=document.querySelector('#commit');
- preview=null;commit.disabled=true;
- if(!file){out.textContent='Choose a CSV or HTML file.';return;}
- const html=/\.html?$/i.test(file.name);
- try{
-  if(file.size>(html?16:5)*1024*1024)throw Error('Choose a smaller file. CSV supports 5 MB and HTML supports 16 MB.');
-  const raw=await file.text();
-  if(!input.isConnected||input.files[0]!==file)return;
-  const source=html?readOfflineBank(raw):null;
-  const scans=new Map();
-  const parsed=validateImport(html?JSON.stringify(source.rows):raw,html?'json':'csv',[],{
-   keepRepeats:true,
-   onValid(q,i){
-    q.exam=q.exam.replace(/^(?:SSC[\s-]*)?(CHSL|CGL|GD|MTS|CPO)$/i,(_,exam)=>'SSC '+exam.toUpperCase());
-    q.shift=q.shift.replace(/^shift[\s-]*(?=\d)/i,'');
-    if(!source){
-     if(q.year&&!/^\d{4}$/.test(q.year))throw Error('Row '+(i+2)+' — Check the exam year.');
-     if(q.date&&(!/^\d{4}-\d{2}-\d{2}$/.test(q.date)||isNaN(Date.parse(q.date))||new Date(q.date).toISOString().slice(0,10)!==q.date))throw Error('Row '+(i+2)+' — Check the date. Use YYYY-MM-DD.');
-     return;
-    }
-    const row=source.rows[i];
-    q.kind=row.kind;
-    if(row.kind==='PYQ'){
-     q.hasScan=true;q.num=row.num;q.page=row.page;scans.set(q.id,source.scans[i]);
-    }
-   }
-  });
-  if(parsed.errors.length)throw Error(parsed.errors.slice(0,5).join('\n')+'\nCorrect the file or review individual rows in Question Management.');
-  if(!parsed.valid.length)throw Error('No question rows found.');
-  const first=parsed.valid[0],counts=new Map();
-  for(const q of parsed.valid){
-   const key=q.exam+' · '+portal.subjectOf(q);
-   counts.set(key,(counts.get(key)||0)+1);
-  }
-  const existing=new Set(allQuestions().map(signature));
-  const repeats=parsed.valid.filter(q=>existing.has(signature(q))).length;
-  out.textContent=[quantity(parsed.valid.length)+' ready',...[...counts].map(([label,n])=>label+' — '+n),
-   repeats?quantity(repeats)+' already in your bank. Importing will keep both copies.':'',
-   html?'Original and Hindi scans are stored on this device only.':'','First question\n'+first.prompt.slice(0,180)].filter(Boolean).join('\n');
-  preview={...parsed,scans};commit.disabled=false;
- }catch(err){out.textContent=err.message;}
-}
-async function commitQuick(target){
- const pending=preview;
- if(!pending?.valid.length||target.disabled)return;
- target.disabled=true;
- const input=document.querySelector('#file');
- input.disabled=true;
- try{
-  if(pending.scans.size)await storeScans(pending.scans);
-  if(!input.isConnected||preview!==pending)return;
-  const first=pending.valid[0],n=pending.valid.length;
-  const previous=state;
-  state={...state,questions:state.questions.concat(pending.valid),
-   prefs:{...prefs(),targetExam:first.exam,subject:portal.subjectOf(first)}};
-  if(!persist()){state=previous;return;}
-  resetBank();resetSelection();ui.year='';ui.subject=portal.subjectOf(first);readRules();
-  ui.pick=portal.catalogue(questions(),ui,targetExam()).list.find(t=>t.questions.includes(first))?.key||'';
-  ui.minutes=0;preview=null;
-  closeModal();
-  if(location.hash!=='#tests')window.history.replaceState(null,'','#tests');
-  render();window.scrollTo(0,0);
-  openModal('Import complete',`<div class="gap"><p>${quantity(n)} added. Showing the first imported paper in ${esc(first.exam)} · ${esc(ui.subject)}.</p><div class="actions">${btn('View tests','close','primary')}</div></div>`);
- }catch(err){toast('Could not store this import. '+err.message);}
- finally{target.disabled=false;input.disabled=false;}
-}
-function importModal(){
- importText='';importFormat='csv';preview=null;previewPage=0;
- openModal('Import questions',`<div class="stack">
- <p class="muted">Import a shift or a full year of one subject. Check suggested chapters before saving.</p>
- <p class="muted">Upload CSV, JSON or a text-based PDF. PDF extraction supports numbered questions with separate A–D options and inline answers or a numbered Answer Key. Review the extracted text before importing.</p>
- <label class="field"><span>File</span><input id="import-file" type="file" accept=".csv,.json,.pdf,text/csv,application/json,application/pdf"></label>
- <label class="field"><span>Format</span><select id="import-format"><option value="csv">CSV</option><option value="json">JSON</option><option value="text">Numbered text / PDF</option></select></label>
- <div id="text-metadata" hidden><p class="muted">Enter the paper details. Leave subject and chapter blank for mixed papers to suggest labels per question.</p><div class="form-grid">
- ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input id="meta-${k}" value="${esc(k==='exam'?targetExam():'')}" placeholder="${l}"></label>`).join('')}
- </div></div>
- <label class="field"><span>Question data</span><textarea id="import-data" rows="7" placeholder="Paste CSV or JSON here"></textarea></label>
- <button class="btn secondary" data-action="template">Download CSV template</button>
- <button class="btn secondary" data-action="validate">Validate preview</button><div id="preview"></div></div>`);
-}
-function showPreview(){
- previewPage=0;
- if(importFormat==='text'){
-  const meta=Object.fromEntries(['exam','year','tier','date','shift','subject','chapter'].map(k=>[k,document.querySelector('#meta-'+k).value.trim()]));
-  if(!meta.exam){toast('Enter the exam name for text imports.');return;}
-  import('./pdf.js').then(({parseQuestionText})=>{
-   const parsed=parseQuestionText(importText,meta);
-   preview=validateImport(JSON.stringify(parsed.rows),'json',allQuestions());preview.errors.unshift(...parsed.errors);displayPreview();
-  }).catch(err=>toast(err.message));
-  return;
- }
- preview=validateImport(importText,importFormat,allQuestions());displayPreview();
-}
-function displayPreview(){
- const el=document.querySelector('#preview');
- const pageSize=25, start=previewPage*pageSize, pages=Math.ceil(preview.valid.length/pageSize);
- const reviewCount=preview.valid.filter(q=>q.classificationReview).length;
- el.innerHTML=`<div class="feedback"><strong>${preview.valid.length} valid · ${preview.errors.length} issues</strong>
- ${preview.errors.length?`<ul>${preview.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:''}
- ${preview.valid.length?`<details open><summary>Review and edit imported questions</summary>
- <p class="muted">${reviewCount} questions have suggested or missing labels. Check the subject and chapter, then mark verified. Unclassified questions remain available in the question bank.</p>
- <div class="preview-list">${preview.valid.slice(start,start+pageSize).map((q,offset)=>{const i=start+offset;return `<div class="preview-row"><details><summary>${i+1}. ${esc(q.prompt)}</summary><div class="stack">
- <label class="field"><span>Question</span><textarea data-preview-index="${i}" data-preview-key="prompt">${esc(q.prompt)}</textarea></label>
- ${q.options.map((o,j)=>`<label class="field"><span>Option ${'ABCD'[j]}</span><input data-preview-index="${i}" data-preview-key="option_${j}" value="${esc(o)}"></label>`).join('')}
- <label class="field"><span>Correct option</span><select data-preview-index="${i}" data-preview-key="correct">${[...'ABCD'].map((l,j)=>`<option value="${j}" ${q.correct===j?'selected':''}>${l}</option>`).join('')}</select></label>
- <label class="field"><span>Explanation</span><textarea data-preview-index="${i}" data-preview-key="explanation">${esc(q.explanation)}</textarea></label>
- </div></details><div class="form-grid">
- ${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([k,l])=>`<label class="field"><span>${l}</span><input data-preview-index="${i}" data-preview-key="${k}" value="${esc(q[k])}"></label>`).join('')}
- </div><label class="check-line"><input type="checkbox" data-preview-index="${i}" data-preview-key="verified" ${!q.classificationReview?'checked':''}> Labels verified</label></div>`;}).join('')}</div>
- ${pages>1?`<div class="pagination"><button class="btn secondary" data-action="preview-page:-1" ${previewPage===0?'disabled':''}>Previous</button><span>Page ${previewPage+1} of ${pages}</span><button class="btn secondary" data-action="preview-page:1" ${previewPage+1>=pages?'disabled':''}>Next</button></div>`:''}</details><button class="btn primary" data-action="commit-import">Import valid questions</button>`:''}</div>`;
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
@@ -509,7 +461,6 @@ function deleteItem(kind,id){
  if(!item)return;
  openModal(kind==='q'?'Delete question?':'Delete attempt?',`<p>This removes it from your workspace. Synced deletions are shared on the next sync.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Delete','confirm-delete:'+kind+':'+id,'danger')}</div>`);
 }
-
 function start(qs,settings,replaceId=null){
  if(!qs.length){toast('No questions available.');return;}
  const scope=list=>[...new Set(list.map(q=>examKey(q.exam)))].sort().join('|');
@@ -595,7 +546,6 @@ function confirmFinish(){
  openModal('Submit test?',`<div class="gap"><p>${esc(a.title)} · ${a.answers.filter(v=>v!=null).length} of ${a.questions.length} answered</p>
  ${portal.legend(a)}<p>All selected answers count, including marked ones. Unanswered questions score zero.</p><div class="actions">${btn('Go back','close')+btn('Submit test','finish','primary')}</div></div>`);
 }
-
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;});
 document.addEventListener('click',async e=>{
@@ -606,7 +556,6 @@ document.addEventListener('click',async e=>{
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
- case 'retry-papers':loadPublicQuestions();render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
   document.querySelector('#bank-options').classList.toggle('expanded',bankExpanded);
@@ -618,8 +567,6 @@ document.addEventListener('click',async e=>{
  case 'close':if(!modal?.locked)closeModal();break;
  case 'show-sheet':showSheet();break;
  case 'hide-sheet':hideSheet();break;
- case 'import-file':quickImport();break;
- case 'quick-commit':await commitQuick(target);break;
  case 'subject':{
   const other=[...model.counts.keys()].filter(s=>!portal.subjects.includes(s));
   ui.subject=['',...portal.subjects,...other][Number(args[0])];
@@ -656,19 +603,7 @@ document.addEventListener('click',async e=>{
   for(const q of state.questions)if(managedSelection.has(q.id)){q.deleted=true;q.updated_at=stamp();}
   managedSelection.clear();persist();closeModal();render();toast('Questions deleted.');break;
  case 'export-questions':download('testbank-questions.json',JSON.stringify(questions(),null,2),'application/json');break;
- case 'import':importModal();break;
  case 'add':addModal();break;
- case 'template':download('testbank-import-template.csv','exam,year,tier,date,shift,subject,chapter,prompt,option_a,option_b,option_c,option_d,correct,explanation\n'+(/^SSC [A-Za-z ]+$/.test(targetExam())?targetExam():'SSC CHSL')+',2025,Tier-I,2025-09-01,1,Quantitative Aptitude,Percentage,What is 10% of 50?,5,10,15,20,A,Multiply 50 by 0.1.\n','text/csv');break;
- case 'validate':showPreview();break;
- case 'preview-page':if(preview){previewPage=Math.max(0,Math.min(Math.ceil(preview.valid.length/25)-1,previewPage+Number(args[0])));displayPreview();}break;
- case 'commit-import':
-  if(!preview?.valid.length)break;
-  if(preview.valid.some(q=>!q.exam.trim()||!q.subject.trim()||!q.chapter.trim()||!q.prompt.trim()||q.options.some(o=>!o.trim())||new Set(q.options.map(o=>o.toLowerCase())).size!==4)){toast('Each question needs labels, a prompt and four distinct options.');break;}
-  {const seen=new Set(allQuestions().map(signature));for(const q of preview.valid){const k=signature(q);if(seen.has(k)){toast('Duplicate labels or questions in preview. Edit the labels and try again.');return;}seen.add(k);}}
-  {const outside=targetExam()&&preview.valid.some(q=>examKey(q.exam)!==examKey(targetExam()));
-  state.questions.push(...preview.valid);
-  if(!persist()){state.questions.splice(-preview.valid.length);return;}
-  resetBank();toast('Imported '+preview.valid.length+' questions.'+(outside?' Switch target exam to view other exams.':''));closeModal();go('management');break;}
  case 'build-full':fullBuilder();break;
  case 'group':{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
@@ -716,52 +651,30 @@ document.addEventListener('click',async e=>{
  case 'delete-a':deleteItem('a',args[0]);break;
  case 'confirm-delete':{
   const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
- case 'remove-demo':
-  openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
- case 'confirm-demo':{const ids=new Set(questions().filter(q=>q.demo).map(q=>q.id));state.questions=state.questions.filter(q=>!ids.has(q.id));}persist();closeModal();render();toast('Demo questions removed.');break;
- case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
- case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};resetBank();resetSelection();ui.subject='';ui.year='';readRules();storeScans(null).catch(()=>{});persist();closeModal();loadPublicQuestions();go('dashboard');toast('Local workspace reset.');break;
- case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
- case 'sync':{
-  if(syncBusy)break;
-  const user=cloud.currentUser();
-  if(!user)throw Error('Sign in to sync.');
-  if(state.accountId&&state.accountId!==user.id)throw Error('This workspace is linked to another account. Export and reset the local workspace first.');
-  state.accountId=user.id;persist();
-  syncBusy=true;target.disabled=true;target.textContent='Syncing…';
-  try{
-   await loadingEdition;
-   const q=await cloud.syncCollection('tb_questions',state.questions);state.questions=q;persist();
-   const a=await cloud.syncCollection('tb_attempts',state.attempts.filter(x=>x.status==='completed'||x.deleted));state.attempts=[...state.attempts.filter(x=>x.status==='active'&&!x.deleted),...a];persist();toast('Sync complete.');
-  }finally{syncBusy=false;render();}break;}
- case 'signout':await cloud.signOut();render();toast('Signed out. Local data remains on this device.');break;
+ case 'sync':
+  if(!syncBusy&&await flush()){await refreshHistory();toast('History synced.');}break;
+ case 'signout':
+  if(activeAll().length&&!confirm('Signing out clears unfinished tests in this tab. Continue?'))break;
+  if(!await flush()&&!confirm('Some changes are still pending. Sign out anyway?'))break;
+  sessionStorage.removeItem(pendingKey);await cloud.signOut();break;
  case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;}else toast('Use your browser’s Install or Add to Home Screen menu.');break;
  }
  }catch(err){toast(err.message||'Something went wrong.');}
 });
 document.addEventListener('input',e=>{
  const t=e.target;
- if(t.dataset?.previewKey&&preview?.valid[t.dataset.previewIndex]){
-  const q=preview.valid[t.dataset.previewIndex], k=t.dataset.previewKey;
-  if(k==='verified'){q.classificationReview=!t.checked;return;}
-  if(k.startsWith('option_'))q.options[Number(k.slice(7))]=t.value.trim();
-  else q[k]=k==='correct'?Number(t.value):t.value.trim();
-  return;
- }
  if(t.id==='find-test'){filterTests(t);return;}
  if(t.id==='search'){managedSelection.clear();filters.search=t.value;listPage=0;renderList();}
- if(t.id==='import-data'){importText=t.value;preview=null;document.querySelector('#preview').innerHTML='';}
 });
 document.addEventListener('change',async e=>{
  const t=e.target;
  if(t.id==='review-only'){managedSelection.clear();reviewOnly=t.checked;listPage=0;render();return;}
  if(t.dataset?.managePick){if(t.checked)managedSelection.add(t.dataset.managePick);else managedSelection.delete(t.dataset.managePick);managementToolbar();return;}
  if(t.id==='target-exam'){
-  selectExam(t.value);closeModal();loadPublicQuestions();
+  selectExam(t.value);closeModal();
   if(['assessment','review','solutions'].includes(route))go('tests');else render();
   return;
  }
- if(t.id==='file')return previewQuick(t.files[0],t);
  if(t.id==='pyq-year'){ui.year=t.value;changeCatalogue(ui.tab);return;}
  if(t.id==='mixed-count'){ui.count=Number(t.value);ui.minutes=Math.min(360,ui.count);model.size=ui.count;refreshSetup();return;}
  if(t.id==='minute'){setMinutes(t.value);return;}
@@ -792,25 +705,9 @@ document.addEventListener('change',async e=>{
   if(v){for(const [k,n] of Object.entries({minutes:v[0],positive:v[1],negative:v[2],sectionMinutes:v[3]}))form.elements[k].value=n;form.elements.mode.value='exam';form.elements.minutes.disabled=v[3]>0;}return;
  }
  if(['exam','year','subject','chapter'].includes(t.id)){managedSelection.clear();filters[t.id]=t.value;listPage=0;render();return;}
- if(t.id==='import-format'){importFormat=t.value;preview=null;document.querySelector('#preview').innerHTML='';document.querySelector('#text-metadata').hidden=importFormat!=='text';}
- if(t.id?.startsWith('meta-')){preview=null;document.querySelector('#preview').innerHTML='';}
- if(t.id==='import-file'&&t.files[0]){
-  const file=t.files[0];
-  if(file.size>5*1024*1024){toast('File must be under 5 MB.');return;}
-  try{
-   if(file.name.toLowerCase().endsWith('.pdf')){
-    toast('Extracting PDF text…');
-    const {extractPDF}=await import('./pdf.js');importText=await extractPDF(file);importFormat='text';
-    if(!importText.trim())throw Error('No selectable text found. Scanned PDFs require OCR first.');
-   }else{importText=await file.text();importFormat=file.name.toLowerCase().endsWith('.json')?'json':'csv';}
-   document.querySelector('#text-metadata').hidden=importFormat!=='text';
-   document.querySelector('#import-data').value=importText;document.querySelector('#import-format').value=importFormat;
-   preview=null;document.querySelector('#preview').innerHTML='';if(importFormat!=='text')showPreview();
-  }catch(err){toast(err.message);}
- }
 });
 document.addEventListener('submit',async e=>{
-const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-form','manage-label-form'].includes(form.id))return;
+const form=e.target;if(!['test-form','add-form','prefs-form','full-form','manage-label-form'].includes(form.id))return;
  e.preventDefault();const fd=new FormData(form);
  try{
  if(form.id==='manage-label-form'){
@@ -842,12 +739,6 @@ const form=e.target;if(!['test-form','add-form','auth-form','prefs-form','full-f
   state.questions=editId?previous.map(q=>q.id===editId?{...q,...r.valid[0],hi:r.valid[0].hi,id:editId}:q):[...previous,r.valid[0]];
   if(!persist()){state.questions=previous;return;}
   if(!editId)resetBank();closeModal();go('management');toast('Question saved.');
- }else{
-  const submitter=e.submitter; if(submitter)submitter.disabled=true;
-  try{
-   const u=await cloud.signIn(fd.get('email'),fd.get('password'),submitter?.value==='signup');
-   render();toast(u?'Signed in. Use Sync now to combine your workspace.':'Check your email to confirm your account, then sign in.');
-  }finally{if(submitter)submitter.disabled=false;}
  }
  }catch(err){toast(err.message||'Request failed.');}
 });
@@ -900,10 +791,10 @@ function navigate(){
  closeModal();listPage=0;expire();
  if(location.hash==='#chapters')resetSelection('chapters');
  if(location.hash.startsWith('#pyqs'))resetSelection();
- if(!location.hash.startsWith('#assessment/')&&!editionError)loadPublicQuestions();
- render();window.scrollTo(0,0);
+ render();window.scrollTo(0,0);if(route==='history')refreshHistory().catch(()=>toast('Unable to refresh history.'));
 }
-window.addEventListener('online',()=>{if(editionError)loadPublicQuestions();});
+window.addEventListener('online',()=>refreshHistory().catch(()=>toast('Unable to refresh history.')));
+setInterval(()=>{if(!saved)void flush();},30000);
 window.addEventListener('hashchange',navigate);
 setInterval(()=>{
  if(expireAndRender())return;
@@ -926,5 +817,6 @@ if(typeof matchMedia==='function'){
  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{applyTheme();updateThemeButton();});
  matchMedia('(min-width:761px) and (min-height:501px), (min-width:1025px)').addEventListener?.('change',hideSheet);
 }
-navigate();
+persist();navigate();
+}
 if('serviceWorker' in navigator && location.protocol!=='file:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn));
