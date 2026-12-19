@@ -120,3 +120,41 @@ test('the third snapshot completes November 21 and starts November 12 shift 3',a
  assert.throws(()=>readEdition(current.slice(0,-1)));
  assert.throws(()=>readEdition(current.map(q=>q.shift==='3'?{...q,shift:'4'}:q)));
 });
+
+const complete=current.concat(Array.from({length:246},(_,i)=>({
+ ...sample[i],id:crypto.randomUUID(),page:401+Math.floor(i/3),
+ date:i<21?'2025-11-12':'2025-11-1'+Math.floor((i-21)/25),
+ shift:i<21?'3':'2',num:51+(i+4)%25
+})));
+test('guests load both pages, finish the last partial shift and keep local progress',async t=>{
+ const ranges=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  const params=new URL(url).searchParams;
+  const offset=Number(params.get('offset')),limit=Number(params.get('limit'));
+  ranges.push([offset,limit]);
+  return new Response(JSON.stringify(complete.slice(offset,offset+limit)));
+ });
+ const rows=await publicQuestions();
+ assert.deepEqual(ranges,[[0,1000],[1000,200]]);
+ const old=readEdition(current);
+ old[953]={...old[953],bookmarked:true};
+ const state=addEdition({questions:old,attempts:[{id:'saved'}]},rows);
+ assert.equal(state.publishedEdition,'chsl-maths-2025-v4');
+ assert.equal(state.questions.length,1200);
+ assert.equal(state.questions[953].bookmarked,true);
+ assert.equal(state.attempts[0].id,'saved');
+ assert.equal(addEdition(state,rows).questions.length,1200);
+ const papers=catalogue(state.questions,{tab:'papers',subject:'Maths'},'SSC CHSL').list;
+ assert.equal(papers.length,48);
+ for(const paper of papers)assert.deepEqual(paper.questions.map(q=>q.num),Array.from({length:25},(_,i)=>51+i));
+});
+test('a missing or repeated second page cannot replace the offline copy',async t=>{
+ let repeat=false;
+ t.mock.method(globalThis,'fetch',async url=>{
+  const offset=Number(new URL(url).searchParams.get('offset'));
+  return new Response(JSON.stringify(offset?(repeat?complete.slice(0,200):[]):complete.slice(0,1000)));
+ });
+ await assert.rejects(publicQuestions());
+ repeat=true;
+ await assert.rejects(publicQuestions());
+});

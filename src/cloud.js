@@ -1,4 +1,4 @@
-import {publicPath,readEdition,untouched} from './published.js?v=17';
+import {publishedCount,publicPath,readEdition,untouched} from './published.js?v=18';
 import {config} from './config.js';
 const SESSION='testbank.session.v1';
 function session(){try{return JSON.parse(localStorage.getItem(SESSION)||'null');}catch{return null;}}
@@ -15,7 +15,16 @@ async function request(path,{method='GET',body,token,headers={},timeout=20000}={
   return data;
 }
 export async function publicQuestions(){
-  return readEdition(await request(publicPath,{timeout:10000}));
+  // Keep the previous offline edition intact until every page passes validation.
+  const rows=[];
+  while(rows.length<publishedCount){
+    const limit=Math.min(1000,publishedCount-rows.length);
+    const page=await request(publicPath+'&offset='+rows.length+'&limit='+limit,{timeout:15000});
+    if(!Array.isArray(page)||page.length>limit)throw Error('Invalid question page');
+    rows.push(...page);
+    if(page.length<limit)break;
+  }
+  return readEdition(rows);
 }
 function record(data){
   if(!data?.access_token) return null;

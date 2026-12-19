@@ -3,16 +3,18 @@
 const snapshots=[
  {id:'chsl-maths-2025-v1',count:475},
  {id:'chsl-maths-2025-v2',count:717,partial:'2025-11-21|1'},
- {id:'chsl-maths-2025-v3',count:954,partial:'2025-11-12|3'}
+ {id:'chsl-maths-2025-v3',count:954,partial:'2025-11-12|3'},
+ {id:'chsl-maths-2025-v4',count:1200}
 ];
 const latest=snapshots.at(-1);
 export const edition=latest.id;
+export const publishedCount=latest.count;
 export const exam='SSC CHSL';
 export const publishedAt='2026-12-01T00:00:00.000Z';
 export const untouched=q=>snapshots.some(s=>s.id===q.edition)&&q.updated_at===publishedAt;
 const fields=['id','exam','year','tier','subject','chapter','date','shift','num','page','prompt','options','correct','explanation'];
 export const publicPath='/rest/v1/tb_published_questions?select='+fields.join(',')+
- '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=page.asc,num.asc&limit='+latest.count;
+ '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=page.asc,num.asc';
 
 export function readEdition(rows){
  const snapshot=snapshots.find(s=>s.count===rows?.length);
