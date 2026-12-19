@@ -1,18 +1,25 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
 import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
-import * as cloud from './cloud.js?v=19';
+import * as cloud from './cloud.js?v=20';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=13';
-import * as portal from './portal.js?v=19';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=20';
+import * as portal from './portal.js?v=20';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
+function restoreImages(attempts,questions){
+ const bank=new Map(questions.filter(q=>q.paperImages).map(q=>[q.id,q.paperImages]));
+ for(const a of attempts)for(const q of a.questions||[]){
+  if(q.paperRef&&bank.has(q.id))q.paperImages=bank.get(q.id);
+ }
+}
 async function boot(){
  root.innerHTML='<main class="gate" role="status">Opening your workspace…</main>';
  try{
   await cloud.authorize();
   const [questions,attempts]=await Promise.all([cloud.read('tb_questions'),cloud.read('tb_attempts')]);
   questions.sort((a,b)=>(a.num||0)-(b.num||0));
+  restoreImages(attempts,questions);
   mount(cloud.currentUser(),{questions,attempts});
  }catch(err){login(err.message);}
 }
@@ -153,6 +160,7 @@ async function refreshHistory(){
  syncBusy=true;
  try{
   const rows=await cloud.read('tb_attempts');
+  restoreImages(rows,state.questions);
   const local=new Map(state.attempts.map(a=>[a.id,a]));
   for(const row of rows){
    const old=local.get(row.id);
@@ -323,7 +331,7 @@ function renderList(){
  listPage=Math.max(0,Math.min(listPage,Math.ceil(qs.length/limit)-1));
  el.innerHTML=qs.length?`<div class="question-list">${qs.slice(listPage*limit,(listPage+1)*limit).map((q,i)=>`<article class="question-row">
  <input class="pick" type="checkbox" data-manage-pick="${q.id}" aria-label="Select question ${listPage*limit+i+1} for management" ${managedSelection.has(q.id)?'checked':''}>
- <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${esc(q.prompt)}</h3>
+ <div class="question-body"><div class="tags"><span>${esc(q.exam)}</span><span>${esc(q.subject)}</span><span>${esc(q.chapter)}</span>${q.difficulty?`<span>${esc(q.difficulty)}</span>`:''}${q.classificationReview?'<span>Labels to review</span>':''}</div><h3>${portal.paperImage(q,0)}</h3>
  <small>${esc([questionYear(q),q.tier,q.date,q.shift].filter(Boolean).join(' · '))}</small></div>
  <div class="row-tools"><button class="icon-btn" data-action="bookmark:${q.id}" aria-label="Toggle bookmark" aria-pressed="${!!q.bookmarked}">${icon('star',18)}</button><button class="icon-btn" data-action="edit-q:${q.id}" aria-label="Edit question">${icon('edit',17)}</button><button class="icon-btn delete" data-action="delete-q:${q.id}" aria-label="Delete question">${icon('close',17)}</button></div></article>`).join('')}</div>
  ${qs.length>limit?`<div class="pagination"><button class="btn secondary" data-action="page:-1" ${listPage===0?'disabled':''}>Previous</button><span>Page ${listPage+1} of ${Math.ceil(qs.length/limit)}</span><button class="btn secondary" data-action="page:1" ${(listPage+1)*limit>=qs.length?'disabled':''}>Next</button></div>`:''}`:empty('No questions found','Change the filters or add a question for this exam.',btn('Reset filters','reset-bank'));
@@ -440,7 +448,7 @@ function configure(qs,title,mode,defaults={}){
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
- <div class="form-grid">${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||(n==='exam'?targetExam():''))}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
+ ${q?.paperImages?'<p>Original paper images are shown in tests. Text fields are used for search and accessibility.</p>':''}<div class="form-grid">${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||(n==='exam'?targetExam():''))}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
  <label class="field"><span>Question</span><textarea name="prompt" required>${esc(q?.prompt||'')}</textarea></label>
  ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Option ${l}</span><input name="option_${l.toLowerCase()}" value="${esc(q?.options?.[i]||'')}" required></label>`).join('')}
  <label class="field"><span>Correct option</span><select name="correct">${[...'ABCD'].map((l,i)=>`<option ${q?.correct===i?'selected':''}>${l}</option>`).join('')}</select></label>

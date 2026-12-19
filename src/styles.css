@@ -393,3 +393,10 @@ table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}th,td{p
 .private-login input,.private-login button{min-height:46px;font-size:16px}
 .private-login [role=alert]{color:#ae3535;font-size:14px}
 .private-login [role=alert]:empty{display:none}
+
+.scanbox .scan{display:block;max-width:100%;height:auto}
+.choice .scanbox{flex:1;min-width:0;text-align:left}
+.question .scanbox.zoom .scan{max-width:none;zoom:1.5}
+.prompt .scanbox{padding:6px 0;overscroll-behavior-x:contain}
+.question-body .scanbox{max-height:12rem}
+@media(max-width:600px){.question .prompt .scanbox:not(.zoom) img{min-width:0}.question .between small{line-height:1.35}}

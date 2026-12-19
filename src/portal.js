@@ -157,6 +157,12 @@ export function legend(a,review=false){
 export function indices(a,filter='All'){
  return a.questions.map((_,i)=>i).filter(i=>filter==='All'||(filter==='Marked'?a.marked[i]:status(a,i,true)===({Correct:'done',Wrong:'skip',Skipped:''})[filter]));
 }
+export function paperImage(q,n,zoom=false){
+ const src=q.paperImages?.[n];
+ const text=n?q.options[n-1]:q.prompt;
+ if(!src)return esc(text);
+ return `<span class="scanbox ${zoom?'zoom':''}"><img class="scan" src="data:image/webp;base64,${esc(src)}" alt="${esc(text)}" loading="lazy"></span>`;
+}
 export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  const original=a.questions[i],ans=a.answers[i],marked=a.marked[i],practice=a.mode==='practice';
  const reveal=review||practice&&ans!=null;
@@ -180,10 +186,9 @@ export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  const kind=kinds(q);
  const source=kind==='Practice'?'Original practice question':parts(q.date?dateText(q.date):q.year,shiftLabel(q.shift),kind==='PYQ'?parts(q.num&&'Q. '+q.num,q.page&&'p. '+q.page):kind);
  const formats=[['en','English']];
- if(q.hasScan)formats.push(['original','Original']);
- if(q.hi||q.hasScan)formats.push(['hi','हिन्दी']);
- const scan=q.hasScan&&(lang==='original'||lang==='hi'&&!q.hi);
- const image=n=>`<span class="scanbox ${zoom?'zoom':''}"><img data-scan="${n}" class="scan" alt="Original ${n?'option '+'ABCD'[n-1]:'question'}"></span>`;
+ if(q.hi)formats.push(['hi','हिन्दी']);
+ const scan=Array.isArray(q.paperImages)&&q.paperImages.length===5&&!(lang==='hi'&&q.hi);
+ const image=n=>paperImage(q,n,zoom);
  const label=review?'Answer review':mode(a)+' mode';
  return `<header class="runner-header"><div class="wrap between examnav">${logo}
  <div class="runner-progress desk"><div class="track"><div style="width:${100*(review?index+1:answered)/shown.length}%"></div></div>

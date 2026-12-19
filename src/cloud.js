@@ -67,6 +67,13 @@ export async function read(table){
 }
 export async function write(table,items){
  const token=await access();
- const body=items.map(data=>({id:data.id,user_id:currentUser().id,data,updated_at:data.updated_at}));
+ const body=items.map(item=>{
+  const data=table==='tb_attempts'&&item.questions?{...item,questions:item.questions.map(q=>{
+   if(!q.paperImages)return q;
+   const {paperImages,...snapshot}=q;
+   return {...snapshot,paperRef:true};
+  })}:item;
+  return {id:data.id,user_id:currentUser().id,data,updated_at:data.updated_at};
+ });
  await request('/rest/v1/'+table+'?on_conflict=user_id,id',{token,method:'POST',body,headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});
 }

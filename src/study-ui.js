@@ -1,3 +1,4 @@
+import {paperImage} from './portal.js?v=20';
 import {escapeHTML as esc} from './core.js';
 import {summary,breakdown,progress,duration,localized} from './insights.js';
 const button=(label,action,cls='secondary')=>`<button class="btn ${cls}" data-action="${esc(action)}">${esc(label)}</button>`;
@@ -33,7 +34,7 @@ export function reviewRows(a,lang,isBookmarked){
  return `<div class="question-list">${a.questions.map((original,i)=>{
   const q=localized(original,lang), ans=a.answers[i], status=ans==null?'Skipped':ans===q.correct?'Correct':'Incorrect';
   return `<article class="review-row"><div class="tags"><span>Q${i+1}</span><span>${status}</span>${a.times?.[i]? `<span>${duration(a.times[i])}</span>`:''}</div>
-  <h3>${esc(q.prompt)}</h3><div class="review-options">${q.options.map((o,j)=>`<div class="${j===q.correct?'right-option':ans===j?'wrong-option':''}">${'ABCD'[j]}. ${esc(o)} ${j===q.correct?' · Correct':ans===j?' · Your answer':''}</div>`).join('')}</div><p>Your answer: ${ans==null?'—':esc(q.options[ans])}</p><p>Correct answer: ${esc(q.options[q.correct])}</p>
+  <h3>${paperImage(q,0)}</h3><div class="review-options">${q.options.map((o,j)=>`<div class="${j===q.correct?'right-option':ans===j?'wrong-option':''}">${'ABCD'[j]}. ${paperImage(q,j+1)} ${j===q.correct?' · Correct':ans===j?' · Your answer':''}</div>`).join('')}</div><p>Your answer: ${ans==null?'—':esc(q.options[ans])}</p><p>Correct answer: ${esc(q.options[q.correct])}</p>
   <p class="muted">${esc(q.explanation||'No explanation provided.')}</p>
   ${button(isBookmarked(original.id)?'Remove bookmark':'Bookmark','bookmark:'+original.id)}</article>`;
  }).join('')}</div>`;
@@ -45,7 +46,7 @@ export function notebookPanel(rows,filter){
  <div class="heading-actions">${list.length?button('Practice this list','notebook-practice','primary'):''}</div></div>
  <div class="tabs">${Object.entries(labels).map(([k,v])=>`<button class="btn ${k===filter?'primary':'secondary'}" data-action="notebook-tab:${k}">${v}</button>`).join('')}</div>
  <div class="section-head"><h2>${labels[filter]} · ${list.length}</h2></div>
- ${list.length?`<div class="question-list">${list.slice(0,200).map(r=>`<article class="question-row"><div class="question-body"><div class="tags"><span>${esc(r.q.subject)}</span><span>${esc(r.q.chapter)}</span></div><h3>${esc(r.q.prompt)}</h3><small>Wrong ${r.wrong} · Skipped ${r.blank}</small></div>${button(r.q.bookmarked?'Unbookmark':'Bookmark','bookmark:'+r.q.id)}</article>`).join('')}</div>`:'<div class="empty"><h3>Nothing here yet</h3><p>Complete a test or bookmark a question to build your notebook.</p></div>'}
+ ${list.length?`<div class="question-list">${list.slice(0,200).map(r=>`<article class="question-row"><div class="question-body"><div class="tags"><span>${esc(r.q.subject)}</span><span>${esc(r.q.chapter)}</span></div><h3>${paperImage(r.q,0)}</h3><small>Wrong ${r.wrong} · Skipped ${r.blank}</small></div>${button(r.q.bookmarked?'Unbookmark':'Bookmark','bookmark:'+r.q.id)}</article>`).join('')}</div>`:'<div class="empty"><h3>Nothing here yet</h3><p>Complete a test or bookmark a question to build your notebook.</p></div>'}
  ${list.length>200?'<p class="footnote">Showing the first 200. Practice uses the full list.</p>':''}`;
 }
 export function smartForm(qs){
