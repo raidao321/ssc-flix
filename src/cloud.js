@@ -56,9 +56,37 @@ export async function authorize(){
   throw Error('This account cannot open this workspace.');
  }
 }
+async function rpc(name,body={}){
+ return request('/rest/v1/rpc/'+name,{method:'POST',body,token:await access()});
+}
+
+// Only the current signed-in tab holds these rows. Never persist diagram placeholders.
+export async function loadDiagrams(rows){
+ const pending=new Map(rows.filter(q=>q.diagramsPending).map(q=>[q.id,q]));
+ const ids=[...pending.keys()];
+ for(let i=0;i<ids.length;i+=64){
+  const batch=ids.slice(i,i+64);
+  const images=await rpc('tb_question_diagrams',{ids:batch});
+  for(const id of batch){
+   const parts=images?.[id];
+   if(!Array.isArray(parts)||parts.length!==5||!parts.some(Boolean))
+    throw Error('Diagram unavailable. Refresh the workspace and retry.');
+   const q=pending.get(id);
+   q.paperImages=parts;
+   delete q.diagramsPending;
+  }
+ }
+}
+
 export async function read(table){
+ if(table==='tb_questions'){
+  const catalog=await rpc('tb_question_catalog');
+  return catalog.map(([id,updated_at,images,data])=>({
+   ...data,id,updated_at,...(images?{diagramsPending:true}:{})
+  }));
+ }
  const rows=[];
- const limit=table==='tb_attempts'?50:500;
+ const limit=50;
  for(let offset=0;;offset+=limit){
   const page=await request('/rest/v1/'+table+'?select=id,data,updated_at&order=id.asc&limit='+limit+'&offset='+offset,{token:await access()});
   rows.push(...page.map(r=>({...r.data,id:r.id,updated_at:r.updated_at})));
@@ -67,10 +95,12 @@ export async function read(table){
 }
 export async function write(table,items){
  const token=await access();
+ if(table==='tb_questions'&&items.some(q=>q.diagramsPending))
+  throw Error('Load diagrams before saving questions.');
  const body=items.map(item=>{
   const data=table==='tb_attempts'&&item.questions?{...item,questions:item.questions.map(q=>{
-   if(!q.paperImages)return q;
-   const {paperImages,...snapshot}=q;
+   if(!q.paperImages&&!q.diagramsPending)return q;
+   const {paperImages,diagramsPending,...snapshot}=q;
    return {...snapshot,paperRef:true};
   })}:item;
   return {id:data.id,user_id:currentUser().id,data,updated_at:data.updated_at};

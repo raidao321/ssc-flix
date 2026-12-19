@@ -1,7 +1,7 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
 import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
-import * as cloud from './cloud.js?v=20';
+import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=21';
 import * as portal from './portal.js?v=21';
@@ -369,7 +369,33 @@ function settings(){
  <label class="field"><span>Question language</span><select name="lang"><option value="en" ${prefs().lang!=='hi'?'selected':''}>English</option><option value="hi" ${prefs().lang==='hi'?'selected':''}>Hindi when available</option></select></label><button class="btn primary">Save preferences</button></form></section>
  <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. Connect to the internet to sign in and load your papers.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
 }
+// Resolve snapshots through the live bank so each diagram is fetched once per session.
+function revisionRows(){return notebook(attempts(),questions()).filter(r=>notebookTab==='wrong'?r.wrong:notebookTab==='blank'?r.blank:notebookTab==='bookmarked'?r.q.bookmarked:notebookTab==='slow'?r.slow:r.wrong>=2);}
+let loading=null,renderVersion=0;
+function missing(rows){
+ return rows.some(q=>q.diagramsPending||byId.get(q.id)?.diagramsPending);
+}
+async function hydrate(rows){
+ while(loading)await loading;
+ const sources=rows.map(q=>byId.get(q.id)||q);
+ if(sources.some(q=>q.diagramsPending)){
+  loading=cloud.loadDiagrams(sources);
+  try{await loading;}finally{loading=null;}
+ }
+ restoreImages(state.attempts,state.questions);
+}
+function prepare(rows,ready){
+ openModal('Loading diagrams…','<p>Your timer will start when the diagrams are ready.</p>');
+ const dialog=modal;
+ hydrate(rows).then(()=>{
+  if(modal!==dialog)return;
+  closeModal();ready();
+ }).catch(()=>{
+  if(modal===dialog)openModal('Could not load diagrams','<p>Check your connection and try again. The test has not started.</p>'+btn('Close','close'));
+ });
+}
 function render(){
+ const version=++renderVersion;
  flushTiming();
  if(managedSelection.size){
   const available=new Set(questions().map(q=>q.id));
@@ -383,6 +409,16 @@ function render(){
  const a=activeId?current():null;
  if(route==='assessment'&&a?.status==='completed')route='review';
  if(['review','solutions'].includes(route)&&a?.status==='active')route='assessment';
+ const needed=route==='management'?questions():
+  route==='notebook'?revisionRows().slice(0,200).map(r=>r.q):
+  ['review','assessment','solutions'].includes(route)&&a?a.questions:[];
+ if(missing(needed)){
+  app.innerHTML='<main class="gate" role="status">Loading diagrams…</main>';
+  hydrate(needed).then(()=>{if(version===renderVersion)render();}).catch(()=>{
+   if(version===renderVersion)app.innerHTML=empty('Unable to load diagrams','Check your connection.',btn('Retry','retry-images')+btn('Tests','go:tests'));
+  });
+  return;
+ }
  let content='',standalone=false;
  switch(route){
  case 'management':content=bank();break;
@@ -484,6 +520,7 @@ function start(qs,settings,replaceId=null){
   openModal(previous.paused?'Replace paused test?':'Replace unfinished test?',`<p>Starting a new test will discard your unfinished attempt at ${esc(previous.title)}.</p><div class="actions">${btn('Cancel','close')}${btn('Replace and start','replace','primary')}</div>`);
   return;
  }
+ if(missing(qs))return prepare(qs,()=>start(qs,settings,replaceId));
  const a=makeAttempt(qs,settings);
  a.seen=qs.map((_,i)=>i===0);
  const original=state.attempts;
@@ -504,6 +541,7 @@ function pause(){
 function resume(id){
  const a=attempts().find(x=>x.id===id);if(!a)return;
  if(a.status==='completed'){go('review/'+id);return;}
+ if(missing(a.questions))return prepare(a.questions,()=>resume(id));
  if(a.paused){
   if(a.mode==='exam')a.deadline=Date.now()+a.remaining;
   delete a.remaining;delete a.paused;a.updated_at=stamp();persist();
@@ -512,7 +550,7 @@ function resume(id){
 }
 function updateAttempt(fn){
  const a=current();
- if(route!=='assessment'||!a||a.paused||a.status!=='active'||expireAndRender())return;
+ if(route!=='assessment'||!a||a.paused||missing(a.questions)||a.status!=='active'||expireAndRender())return;
  const previous=a.index;
  flushTiming(false);fn(a);
  a.seen??=a.answers.map(x=>x!=null);a.seen[a.index]=true;a.updated_at=stamp();
@@ -569,6 +607,7 @@ document.addEventListener('click',async e=>{
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
+ case 'retry-images':render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
   document.querySelector('#bank-options').classList.toggle('expanded',bankExpanded);
@@ -622,7 +661,7 @@ document.addEventListener('click',async e=>{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
  case 'notebook-tab':notebookTab=args[0];render();break;
  case 'notebook-practice':{
-  const rows=notebook(attempts(),questions()).filter(r=>notebookTab==='wrong'?r.wrong:notebookTab==='blank'?r.blank:notebookTab==='bookmarked'?r.q.bookmarked:notebookTab==='slow'?r.slow:r.wrong>=2);
+  const rows=revisionRows();
   configure(rows.map(r=>r.q),'Revision · '+notebookTab,'practice');break;
  }
  case 'bookmark':{
@@ -783,7 +822,7 @@ function flushTiming(save=true){
 }
 function beginTiming(){
  const a=route==='assessment'&&current();
- if(a&&a.status==='active'&&!a.paused&&!document.hidden){timing={id:a.id,index:a.index,at:Date.now(),until:a.deadline};lastCheckpoint=Date.now();}
+ if(a&&a.status==='active'&&!a.paused&&!document.hidden&&!missing(a.questions)){timing={id:a.id,index:a.index,at:Date.now(),until:a.deadline};lastCheckpoint=Date.now();}
 }
 function expire(){
  const due=allAttempts().some(a=>a.status==='active'&&a.deadline&&Date.now()>=a.deadline);

@@ -8,6 +8,14 @@ export function database(db,allowed=true){
   const {pathname,searchParams}=new URL(url);
   if(pathname.endsWith('rpc/tb_is_owner'))return Response.json(allowed);
   assert.ok(allowed);
+  if(pathname.endsWith('rpc/tb_question_catalog'))return Response.json(db.questions.map(q=>{
+   const {id,updated_at,paperImages,...data}=q;
+   return [id,updated_at||'2026-01-01',!!paperImages,data];
+  }));
+  if(pathname.endsWith('rpc/tb_question_diagrams')){
+   const {ids}=JSON.parse(init.body);
+   return Response.json(Object.fromEntries(db.questions.filter(q=>ids.includes(q.id)).map(q=>[q.id,q.paperImages])));
+  }
   const rows=db[pathname.split('tb_')[1]];
   if(init.method==='POST'){
    for(const {user_id,id,data} of JSON.parse(init.body)){
