@@ -91,3 +91,32 @@ test('an offline copy gains 242 questions once and retains history, preferences 
  assert.equal(after.attempts[0].id,'past');
  assert.equal(addEdition(after,rows).questions.length,717);
 });
+
+const current=expanded.concat(Array.from({length:237},(_,i)=>({
+ ...sample[i],id:crypto.randomUUID(),page:301+Math.floor(i/3),
+ date:i<8?'2025-11-21':i>=233?'2025-11-12':'2025-11-0'+(1+Math.floor((i-8)/25)),
+ shift:i<8?'1':i>=233?'3':'2',num:51+(i+17)%25
+})));
+test('the third snapshot completes November 21 and starts November 12 shift 3',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  const params=new URL(url).searchParams;
+  assert.equal(params.get('order'),'page.asc,num.asc');
+  return new Response(JSON.stringify(current.slice(0,Number(params.get('limit')))));
+ });
+ const rows=await publicQuestions();
+ assert.equal(rows.length,954);
+ for(const initial of [[],sample,expanded]){
+  const previous={questions:initial.length?readEdition(initial):[],attempts:[]};
+  const state=addEdition(previous,rows);
+  assert.equal(state.publishedEdition,'chsl-maths-2025-v3');
+  assert.equal(state.questions.length,954);
+  assert.ok(state.questions.every(untouched));
+  assert.equal(addEdition(state,rows).questions.length,954);
+  const papers=catalogue(state.questions,{tab:'papers',subject:'Maths'},'SSC CHSL').list;
+  assert.equal(papers.filter(r=>r.questions.length===25).length,38);
+  assert.deepEqual(papers.filter(r=>r.questions.length!==25).map(r=>[r.date,r.questions[0].shift,r.questions.length]),[['2025-11-12','3',4]]);
+  assert.deepEqual(papers.find(r=>r.date==='2025-11-21').questions.map(q=>q.num),Array.from({length:25},(_,i)=>51+i));
+ }
+ assert.throws(()=>readEdition(current.slice(0,-1)));
+ assert.throws(()=>readEdition(current.map(q=>q.shift==='3'?{...q,shift:'4'}:q)));
+});

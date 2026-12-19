@@ -1,14 +1,22 @@
 // Only this reviewed edition is offered on first visit. Private uploads are never published here.
-const previous='chsl-maths-2025-v1';
-export const edition='chsl-maths-2025-v2';
+// Each snapshot appends PDF pages. The final section may continue in the next upload.
+const snapshots=[
+ {id:'chsl-maths-2025-v1',count:475},
+ {id:'chsl-maths-2025-v2',count:717,partial:'2025-11-21|1'},
+ {id:'chsl-maths-2025-v3',count:954,partial:'2025-11-12|3'}
+];
+const latest=snapshots.at(-1);
+export const edition=latest.id;
 export const exam='SSC CHSL';
 export const publishedAt='2026-12-01T00:00:00.000Z';
-export const untouched=q=>(q.edition===edition||q.edition===previous)&&q.updated_at===publishedAt;
+export const untouched=q=>snapshots.some(s=>s.id===q.edition)&&q.updated_at===publishedAt;
 const fields=['id','exam','year','tier','subject','chapter','date','shift','num','page','prompt','options','correct','explanation'];
 export const publicPath='/rest/v1/tb_published_questions?select='+fields.join(',')+
- '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=date.asc,shift.asc,num.asc&limit=717';
+ '&exam=eq.SSC%20CHSL&subject=eq.Maths&year=eq.2025&tier=eq.Tier%201&order=page.asc,num.asc&limit='+latest.count;
 
 export function readEdition(rows){
+ const snapshot=snapshots.find(s=>s.count===rows?.length);
+ if(!snapshot)throw Error('Incomplete question set');
  const ids=new Set(),papers=new Map();
  for(const q of rows){
   const key=q.date+'|'+q.shift;
@@ -20,14 +28,12 @@ export function readEdition(rows){
   }
   ids.add(q.id);papers.set(key,q.num);
  }
- // Accept the previous complete download during rollout, but keep it eligible for refresh.
- const legacy=rows.length===475;
- const partial='2025-11-21|1';
- if(papers.size!==(legacy?19:29)||(!legacy&&papers.get(partial)!==67)||
-    [...papers].some(([key,last])=>last!==(!legacy&&key===partial?67:75))){
+ const lastPartial=50+snapshot.count%25;
+ if(papers.size!==Math.ceil(snapshot.count/25)||
+    [...papers].some(([key,last])=>last!==(key===snapshot.partial?lastPartial:75))){
   throw Error('Incomplete question set');
  }
- return rows.map(row=>({...Object.fromEntries(fields.map(k=>[k,row[k]])),kind:'PYQ',edition:legacy?previous:edition,updated_at:publishedAt}));
+ return rows.map(row=>({...Object.fromEntries(fields.map(k=>[k,row[k]])),kind:'PYQ',edition:snapshot.id,updated_at:publishedAt}));
 }
 
 // Keep local edits, deletion records, bookmarks and scan IDs. Earlier HTML imports
