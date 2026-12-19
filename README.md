@@ -2,6 +2,12 @@
 
 A lightweight, personal SSC PYQ portal for importing questions, building tests and reviewing results. The app runs as static HTML, CSS and JavaScript on GitHub Pages. Local storage works without an account. Supabase provides optional private account sync.
 
+## Public questions
+
+A new visitor opens directly to SSC CHSL 2025 Maths. The first visit downloads 475 English questions and their answer keys from the read-only Supabase table `tb_published_questions`. The browser saves the edition locally for offline practice. Visitors can take all 19 timed papers, practise individual chapters, or generate a mixed test without an account.
+
+Only the reviewed edition is public. This table is an independent snapshot with no account, bookmark or attempt columns. Normal imports, edits and sync operations never publish to it. For a new installation, apply the schema migrations and populate the public table separately. Change the edition identifier and validation counts in `src/published.js` when replacing the snapshot.
+
 ## Start a test
 
 1. Open **Tests**, choose an exam in the header and select a subject card. **All subjects** includes every subject in that paper.

@@ -1,17 +1,21 @@
+import {publicPath,readEdition,untouched} from './published.js';
 import {config} from './config.js';
 const SESSION='testbank.session.v1';
 function session(){try{return JSON.parse(localStorage.getItem(SESSION)||'null');}catch{return null;}}
 function save(s){if(s) localStorage.setItem(SESSION,JSON.stringify(s)); else localStorage.removeItem(SESSION);}
 export function currentUser(){return session()?.user??null;}
-async function request(path,{method='GET',body,token,headers={}}={}){
+async function request(path,{method='GET',body,token,headers={},timeout=20000}={}){
   const response=await fetch(config.supabaseUrl+path,{method,headers:{
     apikey:config.publishableKey,...(token?{Authorization:'Bearer '+token}:{}),
     ...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers
-  },...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
+  },...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(timeout)});
   const raw=await response.text(); let data;
   try{data=raw?JSON.parse(raw):null;}catch{data=null;}
   if(!response.ok) throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Request failed ('+response.status+').');
   return data;
+}
+export async function publicQuestions(){
+  return readEdition(await request(publicPath,{timeout:10000}));
 }
 function record(data){
   if(!data?.access_token) return null;
@@ -47,10 +51,11 @@ export async function syncCollection(table,items){
     const old=merged.get(item.id);
     if(!old || Date.parse(item.updated_at)>Date.parse(old.updated_at)) merged.set(item.id,item);
   }
-  const result=[...merged.values()];
+  // An untouched public copy needs no private cloud record.
+  const result=[...merged.values()].filter(q=>!untouched(q));
   for(let i=0;i<result.length;i+=100){
     const body=result.slice(i,i+100).map(item=>({user_id:user.id,id:item.id,data:item,updated_at:item.updated_at}));
     await request('/rest/v1/'+table+'?on_conflict=user_id,id',{method:'POST',body,token,headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});
   }
-  return [...items.filter(x=>x.demo),...result];
+  return [...items.filter(x=>x.demo),...merged.values()];
 }

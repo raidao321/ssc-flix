@@ -1,10 +1,11 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
 import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt,demoQuestions} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
-import * as cloud from './cloud.js';
+import * as cloud from './cloud.js?v=15';
+import {edition,exam as publicExam,addEdition} from './published.js';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=13';
-import * as portal from './portal.js?v=14';
+import * as portal from './portal.js?v=15';
 import {readOfflineBank,storeScans,showScans} from './scans.js';
 
 const STORAGE='testbank.workspace.v1';
@@ -88,10 +89,29 @@ function selectExam(value){
 function top(){
  return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved});
 }
+let loadingEdition=null,editionError=false;
+function inPublicScope(){return !targetExam()||targetExam()===publicExam;}
+function loadPublicQuestions(){
+ if(loadingEdition||state.publishedEdition===edition||!inPublicScope()||typeof window.fetch!=='function')return;
+ editionError=false;
+ loadingEdition=cloud.publicQuestions().then(rows=>{
+  state=addEdition(state,rows);
+  ui.subject=prefs().subject??ui.subject;
+  readRules();persist();
+ }).catch(()=>{editionError=true;}).finally(()=>{
+  loadingEdition=null;
+  if(route==='tests'||(route==='management'&&!modal))render();
+ });
+}
 function home(){
+ if(loadingEdition&&inPublicScope()&&!questions().some(q=>!q.demo)){
+  return '<main class="wrap"><div class="card empty" role="status">Loading SSC CHSL Maths papers…</div></main>';
+ }
+ const warning=editionError&&inPublicScope()?`<div class="notice between" role="alert">Couldn’t load the SSC CHSL papers. Check your connection. ${btn('Retry','retry-papers')}</div>`:'';
+
  const qs=questions();
  model=portal.catalogue(qs,ui,targetExam());
- return portal.testsPage({qs,done:done(),live:liveAttempts()[0],ui,model,exam:targetExam(),saved});
+ return portal.testsPage({qs,done:done(),live:liveAttempts()[0],ui,model,exam:targetExam(),saved,warning});
 }
 function selectTest(index){
  const row=model.list[index];if(!row)return;
@@ -244,7 +264,7 @@ function renderQuotas(exam,year=''){
 function settings(){
  const u=cloud.currentUser();
  return `${heading('WORKSPACE','Settings','Manage your account, sync and local data.')}
- <section class="panel settings-panel"><h2>Cloud sync</h2><p>Sync your personal bank and completed attempts to your Supabase account. Sync combines this device’s data with the signed-in account. Scans stay on the importing device.</p>
+ <section class="panel settings-panel"><h2>Cloud sync</h2><p>SSC CHSL Maths papers are available without signing in. Sign in only to sync personal questions and completed attempts across devices. Sync combines this device’s data with the signed-in account. Scans stay on the importing device.</p>
  ${u?`<div class="account-line"><strong>${esc(u.email)}</strong><div class="card-actions">${btn(syncBusy?'Syncing…':'Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div>`:`<form id="auth-form" class="stack"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label><label class="field"><span>Password</span><input name="password" type="password" minlength="6" autocomplete="current-password" required></label><div class="card-actions"><button class="btn primary" name="intent" value="signin">Sign in</button><button class="btn secondary" name="intent" value="signup">Create account</button></div></form>`}</section>
  <section class="panel settings-panel"><h2>Study preferences</h2>
  <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
@@ -586,6 +606,7 @@ document.addEventListener('click',async e=>{
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
+ case 'retry-papers':loadPublicQuestions();render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
   document.querySelector('#bank-options').classList.toggle('expanded',bankExpanded);
@@ -699,7 +720,7 @@ document.addEventListener('click',async e=>{
   openModal('Remove demo questions?',`<p>Your imported questions will be kept. Existing test attempts remain available.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Remove demos','confirm-demo','danger')}</div>`);break;
  case 'confirm-demo':{const ids=new Set(questions().filter(q=>q.demo).map(q=>q.id));state.questions=state.questions.filter(q=>!ids.has(q.id));}persist();closeModal();render();toast('Demo questions removed.');break;
  case 'reset':openModal('Reset local workspace?',`<p>This permanently clears this device’s local questions and attempts. Export a backup first if needed. Cloud data is retained.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Reset local data','confirm-reset','danger')}</div>`);break;
- case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};resetBank();resetSelection();ui.subject='';ui.year='';readRules();storeScans(null).catch(()=>{});persist();closeModal();go('dashboard');toast('Local workspace reset.');break;
+ case 'confirm-reset':state={questions:demoQuestions(),attempts:[],name:'My workspace'};resetBank();resetSelection();ui.subject='';ui.year='';readRules();storeScans(null).catch(()=>{});persist();closeModal();loadPublicQuestions();go('dashboard');toast('Local workspace reset.');break;
  case 'export':download('testbank-backup.json',JSON.stringify(state,null,2),'application/json');break;
  case 'sync':{
   if(syncBusy)break;
@@ -709,6 +730,7 @@ document.addEventListener('click',async e=>{
   state.accountId=user.id;persist();
   syncBusy=true;target.disabled=true;target.textContent='Syncing…';
   try{
+   await loadingEdition;
    const q=await cloud.syncCollection('tb_questions',state.questions);state.questions=q;persist();
    const a=await cloud.syncCollection('tb_attempts',state.attempts.filter(x=>x.status==='completed'||x.deleted));state.attempts=[...state.attempts.filter(x=>x.status==='active'&&!x.deleted),...a];persist();toast('Sync complete.');
   }finally{syncBusy=false;render();}break;}
@@ -735,7 +757,7 @@ document.addEventListener('change',async e=>{
  if(t.id==='review-only'){managedSelection.clear();reviewOnly=t.checked;listPage=0;render();return;}
  if(t.dataset?.managePick){if(t.checked)managedSelection.add(t.dataset.managePick);else managedSelection.delete(t.dataset.managePick);managementToolbar();return;}
  if(t.id==='target-exam'){
-  selectExam(t.value);closeModal();
+  selectExam(t.value);closeModal();loadPublicQuestions();
   if(['assessment','review','solutions'].includes(route))go('tests');else render();
   return;
  }
@@ -878,8 +900,10 @@ function navigate(){
  closeModal();listPage=0;expire();
  if(location.hash==='#chapters')resetSelection('chapters');
  if(location.hash.startsWith('#pyqs'))resetSelection();
+ if(!location.hash.startsWith('#assessment/')&&!editionError)loadPublicQuestions();
  render();window.scrollTo(0,0);
 }
+window.addEventListener('online',()=>{if(editionError)loadPublicQuestions();});
 window.addEventListener('hashchange',navigate);
 setInterval(()=>{
  if(expireAndRender())return;

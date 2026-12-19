@@ -105,7 +105,7 @@ export function dock(ui,model){
  return `<div><b>${esc(model.selected.title)}</b><small>${quantity(model.size)} · ${mode(ui)}</small></div>${button('Set up '+ic('arrow'),'show-sheet','primary')}`;
 }
 const idKey=qs=>qs.map(q=>q.id).sort().join(',');
-export function testsPage({qs,done,live,ui,model,exam,saved}){
+export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
  const {list,years,pool,counts,sizes,size}=model;
  const seen=new Set();
  for(const a of done)a.questions.forEach((q,i)=>{if(a.answers[i]!=null)seen.add(q.id);});
@@ -126,7 +126,7 @@ export function testsPage({qs,done,live,ui,model,exam,saved}){
   return button(`<span class="date">${badge}</span><span>${esc(title)}<small>${esc(parts(t.subtitle,partial&&'Partial',last&&scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' marks'))}</small></span><span class="qty">${t.questions.length} Qs</span><span class="radio"></span>`,'choose:'+i,'item '+(chosen?'on':''),`aria-pressed="${chosen}"`);
  }).join('');
  const options=['',...subjects,...extra];
- return `<main class="wrap tests" aria-label="Tests overview"><section class="hero" aria-label="Overview">${art}
+ return `<main class="wrap tests" aria-label="Tests overview">${warning}<section class="hero" aria-label="Overview">${art}
  <div class="eyebrow">PERSONAL TEST BANK</div><h1>${esc(exam||'All exams')}</h1>
  <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
  <div class="coverage"><div class="track"><div style="width:${percent}%"></div></div><small>${n} of ${qs.length} attempted${n?` · <strong>${percent}%</strong>`:''}</small></div></section>
