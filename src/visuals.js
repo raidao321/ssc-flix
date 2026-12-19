@@ -15,4 +15,11 @@ ${Array.from({length:15},(_,i)=>`<rect x="${11+i%4*21}" y="${55+Math.floor(i/4)*
 <g transform="translate(361 46) rotate(24)" stroke="#153d3d" stroke-width="2.2" stroke-linejoin="round"><path fill="#ffcd52" d="M0 0h15v95l-7 19-8-19z"/><path fill="#fff1c6" d="M0 94h15l-7 20z"/><path fill="#153d3d" d="M5 106h6l-3 8z"/><rect y="-6" width="15" height="18" rx="4" fill="#f9947e"/><path d="M0 9h15v7H0z" fill="white"/><path d="M5 17v76" stroke="#fff3b1"/></g>
 <path fill="#ffce54" stroke="#214240" stroke-width="1.6" d="m65 92 4 12 12 4-12 4-4 12-4-12-12-4 12-4zM395 19l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/></svg>`
 Object.assign(paths,{moon:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',upload:'M3 14v6h18v-6M12 16V3M6 9l6-6 6 6',math:'M3 7h7M6.5 3.5v7M14 7h7M4 15l5 5m0-5-5 5m10-4h7m-7 4h7',reason:'M7 3 2 11l10 10 10-10-5-8zM2 11h20M7 3l5 18 5-18',globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20z'})
+Object.assign(paths,{
+ bookmark:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
+ trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+ expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+ shrink:'M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4'
+});
 export {ic,logo,art};
