@@ -400,3 +400,7 @@ table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}th,td{p
 .prompt .scanbox{padding:6px 0;overscroll-behavior-x:contain}
 .question-body .scanbox{max-height:12rem}
 @media(max-width:600px){.question .prompt .scanbox:not(.zoom) img{min-width:0}.question .between small{line-height:1.35}}
+
+.number-grid{border-collapse:collapse;margin:12px 0;font-size:1rem;font-weight:500;font-variant-numeric:tabular-nums}
+.number-grid td{border:1px solid var(--muted);padding:5px 10px;min-width:36px;text-align:center}
+.question-body h3,.review-row h3{white-space:pre-line}

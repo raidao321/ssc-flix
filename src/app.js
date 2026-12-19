@@ -3,14 +3,19 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=20';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=20';
-import * as portal from './portal.js?v=20';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=21';
+import * as portal from './portal.js?v=21';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
 function restoreImages(attempts,questions){
- const bank=new Map(questions.filter(q=>q.paperImages).map(q=>[q.id,q.paperImages]));
+ const bank=new Map(questions.map(q=>[q.id,q]));
  for(const a of attempts)for(const q of a.questions||[]){
-  if(q.paperRef&&bank.has(q.id))q.paperImages=bank.get(q.id);
+  const source=bank.get(q.id);
+  if(!q.paperRef||!source)continue;
+  if(source.sourceText==='text-v1'&&q.sourceText!=='text-v1'){
+   q.prompt=source.prompt;q.options=source.options;q.sourceText=source.sourceText;
+  }
+  if(source.paperImages)q.paperImages=source.paperImages;
  }
 }
 async function boot(){
@@ -448,7 +453,7 @@ function configure(qs,title,mode,defaults={}){
 }
 function addModal(q=null){
  openModal(q?'Edit question':'Add a question',`<form id="add-form" class="stack">
- ${q?.paperImages?'<p>Original paper images are shown in tests. Text fields are used for search and accessibility.</p>':''}<div class="form-grid">${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||(n==='exam'?targetExam():''))}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
+ ${q?.paperImages?'<p>This question includes a diagram. Editing text keeps the diagram.</p>':''}<div class="form-grid">${[['exam','Exam'],['year','Year'],['tier','Tier / Paper'],['date','Date (YYYY-MM-DD)'],['shift','Shift'],['subject','Subject'],['chapter','Chapter']].map(([n,l])=>`<label class="field"><span>${l}</span><input name="${n}" value="${esc(q?.[n]||(n==='exam'?targetExam():''))}" ${['exam','subject','chapter'].includes(n)?'required':''}></label>`).join('')}</div>
  <label class="field"><span>Question</span><textarea name="prompt" required>${esc(q?.prompt||'')}</textarea></label>
  ${[...'ABCD'].map((l,i)=>`<label class="field"><span>Option ${l}</span><input name="option_${l.toLowerCase()}" value="${esc(q?.options?.[i]||'')}" required></label>`).join('')}
  <label class="field"><span>Correct option</span><select name="correct">${[...'ABCD'].map((l,i)=>`<option ${q?.correct===i?'selected':''}>${l}</option>`).join('')}</select></label>
