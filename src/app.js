@@ -3,8 +3,8 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=23';
-import * as portal from './portal.js?v=23';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=24';
+import * as portal from './portal.js?v=24';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
 function restoreImages(attempts,questions){

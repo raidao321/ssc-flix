@@ -1,4 +1,4 @@
-import {renderMathText} from './math.js?v=23';
+import {renderMathText} from './math.js?v=24';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';

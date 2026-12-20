@@ -31,3 +31,10 @@ test('original scans still use the PDF image rather than converted text',()=>{
  assert.match(paperImage(q,0),/data:image\/webp;base64,UklGRABC/);
  assert.doesNotMatch(paperImage(q,0),/<math /);
 });
+test('restored algebra products, fractional powers and aleph symbols render as MathML',()=>{
+ const p=renderMathText('(2ak)/(k² + 1) + (p²)/(qr) + (q²)/(rp)');
+ assert.equal((p.match(/<mfrac>/g)||[]).length,3);
+ assert.match(renderMathText('(6.25)^(3/2)'),/<msup>.*<mfrac>/);
+ assert.match(renderMathText('2^(ℵ₀)'),/<msup>.*<msub>/);
+ assert.match(renderMathText('cos²(α + β)'),/<msup>.*mathvariant="normal">cos/);
+});

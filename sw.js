@@ -1,5 +1,5 @@
-const CACHE='testbank-shell-v23';
-const FILES=['./','./index.html','./src/app.js?v=23','./src/math.js?v=23','./src/core.js','./src/core.js?v=13','./src/classify.js','./src/scope.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js?v=23','./src/visuals.js?v=14','./src/portal.js?v=23','./src/cloud.js?v=22','./src/config.js','./src/styles.css?v=23','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
+const CACHE='testbank-shell-v24';
+const FILES=['./','./index.html','./src/app.js?v=24','./src/math.js?v=24','./src/core.js','./src/core.js?v=13','./src/classify.js','./src/scope.js','./src/catalog.js','./src/pyq.js','./src/insights.js','./src/study-ui.js?v=24','./src/visuals.js?v=14','./src/portal.js?v=24','./src/cloud.js?v=22','./src/config.js','./src/styles.css?v=24','./manifest.webmanifest','./assets/icon.svg','./assets/icon-192.png','./assets/icon-512.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(file=>new Request(file,{cache:'reload'})))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('testbank-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
