@@ -1,8 +1,9 @@
-import {renderMathText} from './math.js?v=24';
+import {renderMathText} from './math.js?v=25';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
 import {ic,logo,art} from './visuals.js?v=14';
+import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
 export function subjectOf(q){
@@ -242,9 +243,20 @@ export function results(a,details){
  <details class="card pad"><summary>Subject breakdown and more options</summary><div class="gap details-body">${details}
  <div class="line">${button('Mistake notebook','go:notebook','plain')}</div></div></details></main>`;
 }
-export function historyPage(exam,done,live){
- const row=(a,active)=>`<div class="history card pad between"><div><h3>${esc(a.title)}</h3><small>${esc(showSubject(a))} · ${new Date(a.completed||a.started).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})} · ${mode(a)} · ${fmt(elapsed(a))}</small></div>
- <b>${active?a.deadline?'Timer running':a.paused?'Paused':'In progress':totalMarks(a)}</b><div class="row">${button((active?'Resume':'Results')+' '+ic('arrow'),(active?'resume:':'review:')+a.id,'plain')}${button(ic('trash',17),'delete-a:'+a.id,'flat delete','aria-label="Delete attempt" title="Delete attempt"')}</div></div>`;
- return `<main class="wrap history-page"><h1>Test history</h1><p class="sub">${esc(exam||'All exams')} · ${done.length} completed${live.length?' · '+live.length+' unfinished':''}</p>
- ${live.map(a=>row(a,true)).join('')}${done.map(a=>row(a,false)).join('')||`<div class="history card pad gap"><h3>No completed tests yet</h3><p>Submit your first test to see scores and review your answers here.</p>${button('Browse tests','go:tests','primary')}</div>`}</main>`;
+export function historyPage(exam,done,live,filter='all',page=0){
+ const view=historyView([...done,...live],filter,page);
+ const row=a=>{
+  const active=a.status==='active',answered=a.answers.filter(x=>x!=null).length,total=a.questions.length;
+  const label=active?(a.paused?'Paused':a.deadline?'Timer running':'In progress'):'Completed';
+  return `<article class="history card pad between"><div class="history-info"><div class="history-title"><h3>${esc(a.title)}</h3><span class="attempt-status ${active?'pending':'completed'}">${label}</span></div>
+  <small>${esc(showSubject(a))} · ${new Date(a.completed||a.started).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})} · ${mode(a)}</small>
+  <small>${answered} of ${total} answered · ${fmt(elapsed(a))} elapsed</small>${active?`<div class="history-progress" role="progressbar" aria-label="Questions answered" aria-valuenow="${answered}" aria-valuemin="0" aria-valuemax="${total}"><span style="width:${total?answered/total*100:0}%"></span></div>`:''}</div>
+  <div class="history-actions row">${!active?`<b class="history-score">${totalMarks(a)}</b>`:''}${button((active?'Resume':'Results')+' '+ic('arrow'),(active?'resume:':'review:')+a.id,active?'primary':'plain')}${button(ic('trash',17),'delete-a:'+a.id,'flat delete','aria-label="Delete attempt" title="Delete attempt"')}</div></article>`;
+ };
+ const tabs=[['all','All tests'],['completed','Completed tests'],['pending','Pending tests']].map(([key,label])=>button(esc(label)+` <span class="history-count">${view.counts[key]}</span>`,'history-filter:'+key,filter===key?'on':'',`aria-pressed="${filter===key}"`)).join('');
+ const empty=filter==='pending'?['No pending tests','Unfinished and paused attempts will appear here.']:filter==='completed'?['No completed tests','Submit a test to see your results here.']:['No test history yet','Start a test to save your progress here.'];
+ return `<main class="wrap history-page"><h1>Test history</h1><p class="sub">${esc(exam||'All exams')} · ${view.counts.all} saved attempts</p>
+ <div class="history-filters tabs" role="group" aria-label="Filter test history">${tabs}</div>
+ <div class="history-list">${view.rows.map(row).join('')||`<div class="history card pad gap"><h3>${empty[0]}</h3><p>${empty[1]}</p>${button('Browse tests','go:tests','primary')}</div>`}</div>
+ ${view.pages>1?`<div class="history-pagination between"><small>Page ${view.page+1} of ${view.pages} · ${view.total} attempts</small><div class="row">${button('Previous','history-page:'+(view.page-1),'plain',view.page===0?'disabled':'')}${button('Next','history-page:'+(view.page+1),'plain',view.page===view.pages-1?'disabled':'')}</div></div>`:''}</main>`;
 }

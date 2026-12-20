@@ -1,4 +1,5 @@
-import {scoreAttempt,stamp} from './core.js';
+import {scoreAttempt} from './core.js';
+import {touchAttempt} from './history.js';
 
 export const dayKey = value => {
  const d=new Date(value);
@@ -93,7 +94,7 @@ export function nextSection(a, now=Date.now(), automatic=false){
  const section=a.sections[a.sectionIndex];
  a.index=section.start;
  a.deadline=(automatic?previous:now)+section.minutes*60000;
- a.updated_at=stamp();
+ touchAttempt(a);
  return true;
 }
 export function advanceClock(a, now=Date.now()){
@@ -101,7 +102,7 @@ export function advanceClock(a, now=Date.now()){
  while(a.status==='active'&&a.deadline&&now>=a.deadline){
   changed=true;
   if(nextSection(a,now,true))continue;
-  a.status='completed';a.completed=a.deadline;a.updated_at=stamp();
+  a.status='completed';a.completed=a.deadline;touchAttempt(a);
  }
  return changed;
 }

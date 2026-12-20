@@ -3,8 +3,9 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=24';
-import * as portal from './portal.js?v=24';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=25';
+import * as portal from './portal.js?v=25';
+import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
 function restoreImages(attempts,questions){
@@ -61,23 +62,18 @@ function mount(user,state){
   const mine=legacy&&(!legacy.accountId||legacy.accountId===user.id);
   state.prefs=JSON.parse(localStorage.getItem(prefKey)||'null')||(mine&&legacy.prefs)||{targetExam:state.questions.some(q=>q.exam==='SSC CHSL')?'SSC CHSL':'',lang:'en',goal:25};
   const recovered=JSON.parse(sessionStorage.getItem(pendingKey)||'[]');
-  const ids=new Set(known.attempts.keys());
-  for(const row of [...recovered,...(mine?legacy.attempts||[]:[])]){
-   if(!/^[0-9a-f-]{36}$/i.test(row.id)||ids.has(row.id)||row.deleted||!row.questions?.length)continue;
-   const questions=row.questions.map(q=>byId.get(q.id||q));
-   if(!questions.every(Boolean))continue;
-   ids.add(row.id);
-   state.attempts.push({...row,questions,updated_at:stamp()});
-  }
+  const durable=JSON.parse(localStorage.getItem(pendingKey)||'[]');
+  state.attempts=recoverAttempts(state.attempts,[...(mine?legacy.attempts||[]:[]),...recovered,...durable],byId);
  }catch{}
 
 let managedSelection=new Set(), reviewOnly=false, bankExpanded=false;
 let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
+let historyFilter='all',historyPage=0;
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
-let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false,pendingStart=null;
+let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
 const ui={tab:'papers',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 const dark=()=>document.documentElement?.classList?.contains('dark')||false;
@@ -118,14 +114,26 @@ const attempts=()=>scopedAttempts(state.attempts,targetExam());
 const active=()=>attempts().filter(a=>a.status==='active');
 let sending=null;
 function dirty(kind){
- return state[kind].filter(x=>(kind==='questions'||x.deleted||x.status==='completed')&&
-  (!known[kind].has(x.id)||known[kind].get(x.id)!==x.updated_at));
+ return state[kind].filter(x=>!known[kind].has(x.id)||known[kind].get(x.id)!==x.updated_at);
 }
 function checkpoint(){
  try{
   localStorage.setItem(prefKey,JSON.stringify(prefs()));
-  const rows=[...activeAll(),...dirty('attempts')];
-  sessionStorage.setItem(pendingKey,JSON.stringify(rows.map(a=>({...a,questions:a.questions.map(q=>q.id)}))));
+  const rows=attemptCheckpoint(dirty('attempts'));
+  sessionStorage.setItem(pendingKey,JSON.stringify(rows));
+  // A compact, account-scoped recovery queue survives a closed tab or offline restart.
+  // Remove entries only after their version is confirmed in Supabase.
+  const queued=new Map(JSON.parse(localStorage.getItem(pendingKey)||'[]').map(a=>[a.id,a]));
+  for(const [id,a] of queued){
+   const saved=known.attempts.get(id);
+   if(saved&&Date.parse(saved)>=Date.parse(a.updated_at))queued.delete(id);
+  }
+  for(const a of rows){
+   const old=queued.get(a.id);
+   if(!old||Date.parse(a.updated_at)>=Date.parse(old.updated_at))queued.set(a.id,a);
+  }
+  if(queued.size)localStorage.setItem(pendingKey,JSON.stringify([...queued.values()]));
+  else localStorage.removeItem(pendingKey);
  }catch{toast('Storage full. Keep this tab open until synced.');}
 }
 function activeAll(){return state.attempts.filter(a=>!a.deleted&&a.status==='active');}
@@ -134,9 +142,9 @@ function status(value){
  const el=document.querySelector('[data-sync]');
  if(el)el.textContent=value;
 }
-async function flush(){
+function flush(){
  if(sending)return sending;
- sending=(async()=>{
+ const run=async()=>{
   try{
    for(;;){
     const kind=dirty('attempts').length?'attempts':'questions';
@@ -152,8 +160,13 @@ async function flush(){
   }catch{
    status('Sync pending');toast('Sync pending. Keep this tab open and retry in Settings.');return false;
   }
- })();
- try{return await sending;}finally{sending=null;}
+ };
+ sending=Promise.resolve().then(run).then(result=>{
+  sending=null;
+  if(result&&(dirty('attempts').length||dirty('questions').length))return flush();
+  return result;
+ });
+ return sending;
 }
 function persist(){
  checkpoint();
@@ -199,7 +212,7 @@ function resetSelection(tab='papers'){
  Object.assign(ui,{tab,pick:'',minutes:0,count:25});
 }
 function selectExam(value){
- resetBank();resetSelection();ui.year='';ui.subject='';
+ resetBank();resetSelection();ui.year='';ui.subject='';historyPage=0;
  state.prefs={...prefs(),targetExam:value,subject:''};
  readRules();persist();
 }
@@ -422,7 +435,7 @@ function render(){
  let content='',standalone=false;
  switch(route){
  case 'management':content=bank();break;
- case 'history':content=portal.historyPage(targetExam(),done(),liveAttempts());break;
+ case 'history':content=portal.historyPage(targetExam(),done(),liveAttempts(),historyFilter,historyPage);break;
  case 'notebook':content=notebookPanel(notebook(attempts(),questions()),notebookTab);break;
  case 'progress':{
   const p=progress(attempts()),goal=prefs().goal||25;
@@ -442,7 +455,7 @@ function render(){
   const review=route==='solutions';
   if(review&&!portal.indices(a,reviewFilter).includes(reviewIndex)){reviewIndex=0;reviewFilter='All';}
   const i=review?reviewIndex:a.index;
-  if(!review){a.seen??=a.answers.map(v=>v!=null);a.seen[i]=true;}
+  if(!review){a.seen??=a.answers.map(v=>v!=null);if(!a.seen[i]){a.seen[i]=true;touchAttempt(a);persist();}}
   const q=a.questions[i],record=questions().find(x=>x.id===q.id);
   content=portal.questionPage({a,i,review,filter:reviewFilter,dark:dark(),lang:format,zoom,bookmarked:record?!!record.bookmarked:null});
   standalone=true;
@@ -510,29 +523,27 @@ function deleteItem(kind,id){
  if(!item)return;
  openModal(kind==='q'?'Delete question?':'Delete attempt?',`<p>This removes it from your workspace. Synced deletions are shared on the next sync.</p><div class="card-actions">${btn('Cancel','close')} ${btn('Delete','confirm-delete:'+kind+':'+id,'danger')}</div>`);
 }
-function start(qs,settings,replaceId=null){
+function start(qs,settings){
  if(!qs.length){toast('No questions available.');return;}
- const scope=list=>[...new Set(list.map(q=>examKey(q.exam)))].sort().join('|');
- const key=scope(qs);
- const previous=liveAttempts().find(a=>scope(a.questions)===key);
- if(previous&&!replaceId){
-  pendingStart={qs,settings,replaceId:previous.id};
-  openModal(previous.paused?'Replace paused test?':'Replace unfinished test?',`<p>Starting a new test will discard your unfinished attempt at ${esc(previous.title)}.</p><div class="actions">${btn('Cancel','close')}${btn('Replace and start','replace','primary')}</div>`);
-  return;
- }
- if(missing(qs))return prepare(qs,()=>start(qs,settings,replaceId));
+ if(missing(qs))return prepare(qs,()=>start(qs,settings));
+ // Starting another test preserves earlier attempts and stops their timers.
+ pauseOthers();
  const a=makeAttempt(qs,settings);
- a.seen=qs.map((_,i)=>i===0);
- const original=state.attempts;
- state.attempts=[...original.filter(t=>t.id!==replaceId),a];
- if(!persist()){state.attempts=original;return;}
- pendingStart=null;format=prefs().lang||'en';zoom=false;go('assessment/'+a.id);
+ a.seen=a.questions.map((_,i)=>i===0);
+ state.attempts.push(a);
+ persist();
+ format=prefs().lang||'en';zoom=false;go('assessment/'+a.id);
 }
-function savePause(a){
+function savePause(a,save=true){
  flushTiming(false);
  if(a.deadline){a.remaining=Math.max(0,a.deadline-Date.now());a.deadline=null;}
- a.paused=true;a.updated_at=stamp();persist();
+ a.paused=true;touchAttempt(a);if(save)persist();
 }
+function pauseOthers(except){
+ expire();
+ for(const a of activeAll())if(a.id!==except&&!a.paused)savePause(a,false);
+}
+
 function pause(){
  const a=current();if(!a||a.status!=='active'||a.paused||expireAndRender())return;
  savePause(a);render();
@@ -542,10 +553,13 @@ function resume(id){
  const a=attempts().find(x=>x.id===id);if(!a)return;
  if(a.status==='completed'){go('review/'+id);return;}
  if(missing(a.questions))return prepare(a.questions,()=>resume(id));
+ pauseOthers(a.id);
+ if(a.status==='completed'){go('review/'+id);return;}
  if(a.paused){
-  if(a.mode==='exam')a.deadline=Date.now()+a.remaining;
-  delete a.remaining;delete a.paused;a.updated_at=stamp();persist();
+  if(a.mode==='exam')a.deadline=Date.now()+Math.max(0,a.remaining||0);
+  delete a.remaining;delete a.paused;touchAttempt(a);
  }
+ persist();
  format=prefs().lang||'en';zoom=false;go('assessment/'+id);
 }
 function updateAttempt(fn){
@@ -553,7 +567,7 @@ function updateAttempt(fn){
  if(route!=='assessment'||!a||a.paused||missing(a.questions)||a.status!=='active'||expireAndRender())return;
  const previous=a.index;
  flushTiming(false);fn(a);
- a.seen??=a.answers.map(x=>x!=null);a.seen[a.index]=true;a.updated_at=stamp();
+ a.seen??=a.answers.map(x=>x!=null);a.seen[a.index]=true;touchAttempt(a);
  if(previous!==a.index)zoom=false;
  persist();render();
  if(previous!==a.index){window.scrollTo(0,0);document.querySelector('.prompt')?.focus?.({preventScroll:true});}
@@ -588,7 +602,7 @@ function answer(i){
 function finish(){
  const a=current();if(!a||a.status!=='active'||a.paused||expireAndRender())return;
  if(a.sections&&a.sectionIndex<a.sections.length-1)return;
- flushTiming(false);a.status='completed';a.completed=Date.now();a.updated_at=stamp();
+ flushTiming(false);a.status='completed';a.completed=Date.now();touchAttempt(a);
  persist();go('review/'+a.id);
 }
 function confirmFinish(){
@@ -639,7 +653,8 @@ document.addEventListener('click',async e=>{
   start(qs,{title:model.selected.title,mode:ui.mode,minutes:ui.minutes,positive:ui.gain,negative:ui.loss});
   break;
  }
- case 'replace':if(pendingStart)start(pendingStart.qs,pendingStart.settings,pendingStart.replaceId);break;
+ case 'history-filter':if(['all','completed','pending'].includes(args[0])){historyFilter=args[0];historyPage=0;render();}break;
+ case 'history-page':historyPage=Math.max(0,Number(args[0])||0);render();window.scrollTo(0,0);break;
  case 'page':listPage=Math.max(0,listPage+Number(args[0]));renderList();document.querySelector('#management-toolbar').scrollIntoView();break;
  case 'manage-select':for(const q of matching())managedSelection.add(q.id);renderList();break;
  case 'manage-clear':managedSelection.clear();renderList();break;
@@ -702,12 +717,12 @@ document.addEventListener('click',async e=>{
  case 'delete-q':deleteItem('q',args[0]);break;
  case 'delete-a':deleteItem('a',args[0]);break;
  case 'confirm-delete':{
-  const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
+  const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;if(args[0]==='a')touchAttempt(item);else item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
  case 'sync':
   if(!syncBusy&&await flush()){await refreshHistory();toast('History synced.');}break;
  case 'signout':
-  if(activeAll().length&&!confirm('Signing out clears unfinished tests in this tab. Continue?'))break;
-  if(!await flush()&&!confirm('Some changes are still pending. Sign out anyway?'))break;
+  pauseOthers();persist();
+  if(!await flush()&&!confirm('Some changes have not synced. Sign out and retry syncing on this device later?'))break;
   sessionStorage.removeItem(pendingKey);await cloud.signOut();break;
  case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;}else toast('Use your browser’s Install or Add to Home Screen menu.');break;
  }
@@ -818,7 +833,7 @@ function flushTiming(save=true){
  const a=state.attempts.find(x=>x.id===t.id);
  if(!a)return;
  const delta=Math.max(0,Math.min(Date.now(),t.until||Infinity)-t.at);
- if(delta){a.times||=Array(a.questions.length).fill(0);a.times[t.index]=(a.times[t.index]||0)+delta;a.updated_at=stamp();if(save)persist();}
+ if(delta){a.times||=Array(a.questions.length).fill(0);a.times[t.index]=(a.times[t.index]||0)+delta;touchAttempt(a);if(save)persist();}
 }
 function beginTiming(){
  const a=route==='assessment'&&current();
@@ -850,7 +865,7 @@ setInterval(()=>{if(!saved)void flush();},30000);
 window.addEventListener('hashchange',navigate);
 setInterval(()=>{
  if(expireAndRender())return;
- if(timing&&Date.now()-lastCheckpoint>=5000){flushTiming();beginTiming();}
+ if(timing&&Date.now()-lastCheckpoint>=15000){flushTiming();beginTiming();}
  if(route!=='assessment')return;
  const a=current(),t=document.querySelector('#clock');
  if(a&&!a.paused&&t){
