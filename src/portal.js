@@ -1,3 +1,4 @@
+import {renderMathText} from './math.js?v=23';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
@@ -157,18 +158,20 @@ export function legend(a,review=false){
 export function indices(a,filter='All'){
  return a.questions.map((_,i)=>i).filter(i=>filter==='All'||(filter==='Marked'?a.marked[i]:status(a,i,true)===({Correct:'done',Wrong:'skip',Skipped:''})[filter]));
 }
-function promptText(value){
+function promptText(value,math=false){
+ const render=math?renderMathText:esc;
  const [lead,...rows]=String(value).split('\n');
- if(!rows.length||!rows.every(row=>/^([0-9?]+ \| )+[0-9?]+$/.test(row)))return esc(value);
- return esc(lead)+'<table class="number-grid" aria-label="Number grid"><tbody>'+rows.map(row=>'<tr>'+row.split(' | ').map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+ if(!rows.length||!rows.every(row=>/^([0-9?]+ \| )+[0-9?]+$/.test(row)))return render(value);
+ return render(lead)+'<table class="number-grid" aria-label="Number grid"><tbody>'+rows.map(row=>'<tr>'+row.split(' | ').map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 export function paperImage(q,n,zoom=false){
  const src=q.paperImages?.[n];
  const text=n?q.options[n-1]:q.prompt;
- if(!src)return n?esc(text):promptText(text);
+ const math=subjectOf(q)==='Maths';
+ if(!src)return n?(math?renderMathText(text):esc(text)):promptText(text,math);
  const mixed=q.sourceText==='text-v1';
  const description=mixed&&!n?q.chapter+' diagram':text;
- return `${mixed&&!n?promptText(text):''}<span class="scanbox ${zoom?'zoom':''}"><img class="scan" src="data:image/webp;base64,${esc(src)}" alt="${esc(description)}" loading="lazy"></span>`;
+ return `${mixed&&!n?promptText(text,math):''}<span class="scanbox ${zoom?'zoom':''}"><img class="scan" src="data:image/webp;base64,${esc(src)}" alt="${esc(description)}" loading="lazy"></span>`;
 }
 export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  const original=a.questions[i],ans=a.answers[i],marked=a.marked[i],practice=a.mode==='practice';
@@ -194,6 +197,7 @@ export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  const source=kind==='Practice'?'Original practice question':parts(q.date?dateText(q.date):q.year,shiftLabel(q.shift),kind==='PYQ'?parts(q.num&&'Q. '+q.num,q.page&&'p. '+q.page):kind);
  const formats=[['en','English']];
  if(q.hi)formats.push(['hi','हिन्दी']);
+ const math=subjectOf(q)==='Maths';
  const scan=Array.isArray(q.paperImages)&&q.paperImages.length===5&&!(lang==='hi'&&q.hi);
  const image=n=>paperImage(q,n,zoom);
  const label=review?'Answer review':mode(a)+' mode';
@@ -209,9 +213,9 @@ export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  <div class="source between"><div class="sub">${esc(source)}</div>
  ${bookmarked==null?'':button(ic('bookmark',19),'bookmark:'+q.id,'flat save-question',`aria-label="Bookmark" aria-pressed="${bookmarked}" title="${bookmarked?'Remove bookmark':'Bookmark'}"`)}</div>
  ${scan?`<div class="between"><small>${zoom?'Scroll sideways for wide questions.':'Original figure'}</small>${button(zoom?'Fit width':'Enlarge','zoom','flat')}</div>`:''}
- <div tabindex="-1" class="prompt">${scan?image(0):promptText(q.prompt)}</div><div class="opts">
- ${q.options.map((o,j)=>button(`<span>${'ABCD'[j]}</span>${scan&&q.paperImages[j+1]?image(j+1):'<span>'+esc(o)+'</span>'}${reveal&&j===q.correct?'<b>✓</b>':reveal&&j===ans?'<b>✕</b>':ans===j?'<b>'+ic('check',20)+'</b>':''}`,'answer:'+j,'choice '+(reveal?(j===q.correct?'right':j===ans?'wrong':''):ans===j?'on':''),`aria-pressed="${j===ans}" ${reveal?'disabled':''}`)).join('')}</div>
- ${reveal?`<div class="review" role="status"><b class="${ans===q.correct?'good':ans==null?'':'bad'}">${ans===q.correct?'Correct · +'+a.positive:ans==null?'Skipped · 0':'Incorrect · −'+a.negative}</b> &nbsp; Your answer: ${ans==null?'—':'ABCD'[ans]} &nbsp; Key: ${'ABCD'[q.correct]}<small>${esc(q.chapter)} · ${fmt(a.times?.[i]||0)} spent ${marked?'· Marked for review':''}</small>${q.explanation?'<p class="sub">'+esc(q.explanation)+'</p>':''}</div>`:''}
+ <div tabindex="-1" class="prompt">${scan?image(0):promptText(q.prompt,math)}</div><div class="opts">
+ ${q.options.map((o,j)=>button(`<span>${'ABCD'[j]}</span>${scan&&q.paperImages[j+1]?image(j+1):'<span>'+(math?renderMathText(o):esc(o))+'</span>'}${reveal&&j===q.correct?'<b>✓</b>':reveal&&j===ans?'<b>✕</b>':ans===j?'<b>'+ic('check',20)+'</b>':''}`,'answer:'+j,'choice '+(reveal?(j===q.correct?'right':j===ans?'wrong':''):ans===j?'on':''),`aria-pressed="${j===ans}" ${reveal?'disabled':''}`)).join('')}</div>
+ ${reveal?`<div class="review" role="status"><b class="${ans===q.correct?'good':ans==null?'':'bad'}">${ans===q.correct?'Correct · +'+a.positive:ans==null?'Skipped · 0':'Incorrect · −'+a.negative}</b> &nbsp; Your answer: ${ans==null?'—':'ABCD'[ans]} &nbsp; Key: ${'ABCD'[q.correct]}<small>${esc(q.chapter)} · ${fmt(a.times?.[i]||0)} spent ${marked?'· Marked for review':''}</small>${q.explanation?'<p class="sub">'+(math?renderMathText(q.explanation):esc(q.explanation))+'</p>':''}</div>`:''}
  <div class="foot">${review?'':`<div class="between question-tools">${button(ic('flag',16)+(marked?'Unmark':'Mark for review'),'mark',marked?'flag':'flat')}
  ${review||practice?'':button('Clear response','clear-answer','flat',ans==null?'disabled':'')}</div>`}<div class="between desk nav-buttons">${prev}${next}</div></div></section>
  <aside class="panel card palette" aria-label="Question palette"><div class="between sheet-head"><h3>Question palette</h3>${close()}</div>${legend(a,review)}<hr>

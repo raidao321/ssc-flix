@@ -404,3 +404,11 @@ table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}th,td{p
 .number-grid{border-collapse:collapse;margin:12px 0;font-size:1rem;font-weight:500;font-variant-numeric:tabular-nums}
 .number-grid td{border:1px solid var(--muted);padding:5px 10px;min-width:36px;text-align:center}
 .question-body h3,.review-row h3{white-space:pre-line}
+
+/* Native equations remain readable at the same scale as the surrounding question. */
+.question-math{font-size:1.08em;vertical-align:middle;direction:ltr;white-space:nowrap;max-width:100%}
+.prompt .question-math,.choice .question-math,.review-options .question-math{margin-block:.2em}
+.prompt,.choice>span,.review-options{overflow-wrap:anywhere}
+.prompt{overflow-x:auto}
+
+.choice>span:nth-child(2){min-width:0;overflow-x:auto}

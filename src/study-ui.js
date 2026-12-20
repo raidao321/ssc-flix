@@ -1,4 +1,5 @@
-import {paperImage} from './portal.js?v=21';
+import {renderMathText} from './math.js?v=23';
+import {paperImage,subjectOf} from './portal.js?v=23';
 import {escapeHTML as esc} from './core.js';
 import {summary,breakdown,progress,duration,localized} from './insights.js';
 const button=(label,action,cls='secondary')=>`<button class="btn ${cls}" data-action="${esc(action)}">${esc(label)}</button>`;
@@ -32,10 +33,10 @@ export function resultPanel(a,attempts=[]){
 }
 export function reviewRows(a,lang,isBookmarked){
  return `<div class="question-list">${a.questions.map((original,i)=>{
-  const q=localized(original,lang), ans=a.answers[i], status=ans==null?'Skipped':ans===q.correct?'Correct':'Incorrect';
+  const q=localized(original,lang), ans=a.answers[i], render=subjectOf(q)==='Maths'?renderMathText:esc, status=ans==null?'Skipped':ans===q.correct?'Correct':'Incorrect';
   return `<article class="review-row"><div class="tags"><span>Q${i+1}</span><span>${status}</span>${a.times?.[i]? `<span>${duration(a.times[i])}</span>`:''}</div>
-  <h3>${paperImage(q,0)}</h3><div class="review-options">${q.options.map((o,j)=>`<div class="${j===q.correct?'right-option':ans===j?'wrong-option':''}">${'ABCD'[j]}. ${paperImage(q,j+1)} ${j===q.correct?' · Correct':ans===j?' · Your answer':''}</div>`).join('')}</div><p>Your answer: ${ans==null?'—':esc(q.options[ans])}</p><p>Correct answer: ${esc(q.options[q.correct])}</p>
-  <p class="muted">${esc(q.explanation||'No explanation provided.')}</p>
+  <h3>${paperImage(q,0)}</h3><div class="review-options">${q.options.map((o,j)=>`<div class="${j===q.correct?'right-option':ans===j?'wrong-option':''}">${'ABCD'[j]}. ${paperImage(q,j+1)} ${j===q.correct?' · Correct':ans===j?' · Your answer':''}</div>`).join('')}</div><p>Your answer: ${ans==null?'—':render(q.options[ans])}</p><p>Correct answer: ${render(q.options[q.correct])}</p>
+  <p class="muted">${render(q.explanation||'No explanation provided.')}</p>
   ${button(isBookmarked(original.id)?'Remove bookmark':'Bookmark','bookmark:'+original.id)}</article>`;
  }).join('')}</div>`;
 }
