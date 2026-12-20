@@ -38,3 +38,6 @@ test('restored algebra products, fractional powers and aleph symbols render as M
  assert.match(renderMathText('2^(ℵ₀)'),/<msup>.*<msub>/);
  assert.match(renderMathText('cos²(α + β)'),/<msup>.*mathvariant="normal">cos/);
 });
+test('CGL trigonometric fractions, geometry ratios, dot products and prose parentheses',()=>{
+ for(const s of ['(sec² θ − cosec² θ)/(sec² θ + cosec² θ)','(AD)/(DB)','(sec A ⋅ csc A)/(tan A + cot A)','(Use π = (22)/(7))','(5,13/3)']) assert.match(renderMathText(s),/<mfrac>/,s);
+});

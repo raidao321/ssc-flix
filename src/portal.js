@@ -1,4 +1,4 @@
-import {renderMathText} from './math.js?v=25';
+import {renderMathText} from './math.js?v=26';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
@@ -199,7 +199,7 @@ export function questionPage({a,i,review,filter,dark,lang,zoom,bookmarked}){
  const formats=[['en','English']];
  if(q.hi)formats.push(['hi','हिन्दी']);
  const math=subjectOf(q)==='Maths';
- const scan=Array.isArray(q.paperImages)&&q.paperImages.length===5&&!(lang==='hi'&&q.hi);
+ const scan=Array.isArray(q.paperImages)&&q.paperImages.length===5&&(q.sourceText==='text-v1'||!(lang==='hi'&&q.hi));
  const image=n=>paperImage(q,n,zoom);
  const label=review?'Answer review':mode(a)+' mode';
  return `<header class="runner-header"><div class="wrap between examnav">${logo}

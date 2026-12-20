@@ -6,18 +6,18 @@ const supers='⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ';
 const vulgar={'½':[1,2],'⅓':[1,3],'⅔':[2,3],'¼':[1,4],'¾':[3,4],'⅕':[1,5],'⅖':[2,5],'⅗':[3,5],'⅘':[4,5],'⅙':[1,6],'⅚':[5,6],'⅛':[1,8],'⅜':[3,8],'⅝':[5,8],'⅞':[7,8]};
 const subs='₀₁₂₃₄₅₆₇₈₉₊₋';
 const decode=(s,chars)=>[...s].map(c=>'0123456789+−n'[chars.indexOf(c)]).join('');
-const mathFunctions=new Set(["sin","cos","tan","cot","sec","csc","log","ln"]);
-const isVariable=s=>/^(?:[A-Za-zα-ωΑ-Ωℵ]|[xyzabc]{2,3}|ak|pq|qr|rp|mn|uv|LMN|px|kxy)$/u.test(s)||mathFunctions.has(s);
+const mathFunctions=new Set(["sin","cos","tan","cot","sec","csc","cosec","log","ln"]);
+const isVariable=s=>/^(?:[A-Za-zα-ωΑ-Ωℵ]|[xyzabc]{2,3}|ak|pq|qr|rp|mn|uv|LMN|AD|DB|px|kxy)$/u.test(s)||mathFunctions.has(s);
 const isNumber=s=>/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s);
 const isSup=s=>[...s].every(c=>supers.includes(c));
 const isSub=s=>[...s].every(c=>subs.includes(c));
-const isMath=s=>Object.hasOwn(vulgar,s)||isNumber(s)||isVariable(s)||isSup(s)||isSub(s)||/^[+−\-×÷*/^_=<>≤≥≠≈±∓√∛∜()[\]{}|%°∞∑∏π…·:]$/u.test(s);
+const isMath=s=>Object.hasOwn(vulgar,s)||isNumber(s)||isVariable(s)||isSup(s)||isSub(s)||/^[+−\-×÷*/^_=<>≤≥≠≈±∓√∛∜()[\]{}|%°∞∑∏π…·⋅:,]$/u.test(s);
 const row=items=>'<mrow>'+items.join('')+'</mrow>';
 const op=s=>'<mo>'+esc(s==='-'?'−':s==='*'?'×':s)+'</mo>';
 const atom=s=>isNumber(s)?'<mn>'+esc(s)+'</mn>':mathFunctions.has(s)?'<mi mathvariant="normal">'+esc(s)+'</mi>':isVariable(s)?[...s].map(c=>'<mi>'+esc(c)+'</mi>').join(''):op(s);
 const groups={'(':')','[':']','{':'}'};
 const closing=new Set(Object.values(groups));
-const breaks=new Set(['+','−','-','×','÷','*','=','<','>','≤','≥','≠','≈','±','∓',':','|','…']);
+const breaks=new Set(['+','−','-','×','÷','*','=','<','>','≤','≥','≠','≈','±','∓',':','|','…','⋅','·',',']);
 
 function format(tokens){
  let i=0;
@@ -101,6 +101,10 @@ export function renderMathText(value){
    let a=0,b=run.length;
    while(a<b&&(closing.has(run[a].s)||run[a].s===':'))a++;
    while(b>a&&(groups[run[b-1].s]||run[b-1].s===':'))b--;
+   // Prose parentheses may straddle a word such as "(Use π = 22/7)".
+   const balance=()=>run.slice(a,b).reduce((n,t)=>n+(groups[t.s]?1:closing.has(t.s)?-1:0),0);
+   while(b>a&&closing.has(run[b-1].s)&&balance()<0)b--;
+   while(b>a&&groups[run[a].s]&&balance()>0)a++;
    try{
     const inner=run.slice(a,b);
     if(!inner.length)throw Error('Empty math');
