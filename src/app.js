@@ -82,7 +82,7 @@ function applyTheme(){
  const theme=prefs().theme||'system';
  const night=theme==='dark'||theme==='system'&&typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
  document.documentElement?.classList.toggle('dark',night);
- document.querySelector('meta[name=theme-color]')?.setAttribute?.('content',night?'#16232c':'#f5f8f8');
+ document.querySelector('meta[name=theme-color]')?.setAttribute?.('content',night?'#081316':'#eef4f2');
 }
 function updateThemeButton(){
  const el=document.querySelector('button.theme');
