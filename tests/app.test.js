@@ -16,11 +16,17 @@ test('private app renders and completes a practice session',async()=>{
  try{
   await import('../src/app.js');
   assert.match(element('#app').innerHTML,/Overview/);
-  location.hash='#full';win.hashchange();assert.match(element('#app').innerHTML,/Sectional PYQs/);assert.doesNotMatch(element('#app').innerHTML,/Full PYQ/);assert.match(element('#app').innerHTML,/pyq-year/);
-  location.hash='#sectional';win.hashchange();assert.match(element('#app').innerHTML,/pyq-subject/);assert.match(element('#app').innerHTML,/Sectional/);
+  location.hash='#full';win.hashchange();assert.doesNotMatch(element('#app').innerHTML,/id="pyq-subject"/);assert.match(element('#app').innerHTML,/pyq-year/);
+  location.hash='#sectional';win.hashchange();assert.match(element('#app').innerHTML,/Full-Length/);assert.match(element('#app').innerHTML,/Sectional/);
   location.hash='#shifts';win.hashchange();assert.match(element('#app').innerHTML,/PYQ tests/);
-  location.hash='#custom';win.hashchange();assert.match(element('#app').innerHTML,/Sectional PYQs/);assert.doesNotMatch(element('#app').innerHTML,/Custom test/);
+  location.hash='#custom';win.hashchange();assert.doesNotMatch(element('#app').innerHTML,/Custom test/);
   const click=async action=>handlers.click({target:{closest:()=>({dataset:{action}})}});
+  await click('tab:full');assert.match(element('#app').innerHTML,/Full-Length/);assert.doesNotMatch(element('#app').innerHTML,/id="pyq-subject"/);
+  await click('tab:sectional');assert.match(element('#app').innerHTML,/id="pyq-subject"/);assert.match(element('#app').innerHTML,/data-action="tab:sectional"[^>]*aria-pressed="true"/);
+  await click('subject:1');assert.match(element('#app').innerHTML,/data-action="subject:1"[^>]*aria-pressed="true"/);
+  await click('tab:chapters');assert.match(element('#app').innerHTML,/id="pyq-subject"/);
+  await click('tab:mixed');assert.match(element('#app').innerHTML,/id="pyq-subject"/);
+  await click('tab:full');
   await click('group:shift:0:practice');assert.match(element('#overlay').innerHTML,/Test settings/);
   const NativeFormData=globalThis.FormData;
   globalThis.FormData=class{constructor(){this.data=new Map(Object.entries({title:'Sample',mode:'practice',minutes:'30',positive:'2',negative:'.5',sectionMinutes:'0'}));}get(k){return this.data.get(k);}has(k){return this.data.has(k);}};

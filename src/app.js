@@ -3,8 +3,8 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=26';
-import * as portal from './portal.js?v=26';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=28';
+import * as portal from './portal.js?v=28';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -74,7 +74,7 @@ const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
 let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
-const ui={tab:'papers',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
+const ui={tab:'full',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 const dark=()=>document.documentElement?.classList?.contains('dark')||false;
 function applyTheme(){
@@ -208,7 +208,7 @@ function readRules(){
  const [gain,loss]=prefs().rules?.[targetExam()]||[2,.5];
  Object.assign(ui,{gain,loss});
 }
-function resetSelection(tab='papers'){
+function resetSelection(tab='full'){
  Object.assign(ui,{tab,pick:'',minutes:0,count:25});
 }
 function selectExam(value){
@@ -249,7 +249,7 @@ function filterTests(input){
   if(first===-1)first=i;
   n++;
  }
- document.querySelector('#match-count').textContent=n+' '+(n===1?ui.tab.slice(0,-1):ui.tab);
+ document.querySelector('#match-count').textContent=portal.countLabel(ui.tab,n);
  for(const el of [list,document.querySelector('.setup'),document.querySelector('#mobile')])el.hidden=n===0;
  document.querySelector('#no-test').hidden=n>0;
  if(n&&!selectedVisible)selectTest(first);
@@ -257,6 +257,7 @@ function filterTests(input){
 function changeCatalogue(tab){
  const top=document.querySelector('.catalog-tools')?.getBoundingClientRect?.().top;
  resetSelection(tab);render();
+ document.querySelector('.catalog .tabs button.on')?.scrollIntoView?.({inline:'nearest',block:'nearest'});
  if(top!=null&&top<=1)document.querySelector('.catalog-tools')?.scrollIntoView?.({block:'start'});
 }
 function refreshSetup(){
@@ -635,8 +636,11 @@ document.addEventListener('click',async e=>{
  case 'hide-sheet':hideSheet();break;
  case 'subject':{
   const other=[...model.counts.keys()].filter(s=>!portal.subjects.includes(s));
-  ui.subject=['',...portal.subjects,...other][Number(args[0])];
-  setPref('subject',ui.subject);changeCatalogue(ui.tab);break;
+  const next=['',...portal.subjects,...other][Number(args[0])];
+  if(next==null||(next&&!(model.counts.get(next)||0)))break;
+  ui.subject=next;
+  setPref('subject',ui.subject);
+  changeCatalogue(ui.tab);break;
  }
  case 'tab':changeCatalogue(args[0]);break;
  case 'clear-year':ui.year='';changeCatalogue(ui.tab);break;
