@@ -15,7 +15,8 @@ test('private app renders and completes a practice session',async()=>{
  const interval=globalThis.setInterval;globalThis.setInterval=()=>0;
  try{
   await import('../src/app.js');
-  assert.match(element('#app').innerHTML,/Overview/);
+  assert.match(element('#app').innerHTML,/Prepare Smarter/);
+  assert.match(element('#app').innerHTML,/Choose Your Exam/);
   location.hash='#full';win.hashchange();assert.doesNotMatch(element('#app').innerHTML,/id="pyq-subject"/);assert.match(element('#app').innerHTML,/pyq-year/);
   location.hash='#sectional';win.hashchange();assert.match(element('#app').innerHTML,/Full-Length/);assert.match(element('#app').innerHTML,/Sectional/);
   location.hash='#shifts';win.hashchange();assert.match(element('#app').innerHTML,/PYQ tests/);

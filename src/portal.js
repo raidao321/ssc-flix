@@ -2,7 +2,8 @@ import {renderMathText} from './math.js?v=26';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
-import {ic,logo,art} from './visuals.js?v=16';
+import {examKey} from './scope.js';
+import {ic,logo,art} from './visuals.js?v=17';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -63,13 +64,14 @@ export function header({page,exam,exams,dark,saved,user=null,profileOpen=false})
  <button type="button" class="menu-item danger" role="menuitem" data-action="signout">${ic('logout',16)}<span>Sign out</span></button>
  </div></div>`:'';
  return `<header><div class="wrap between mainnav"><div class="row brandbar">${logo}
+ <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>
  <nav aria-label="Main">
+ ${button(ic('home')+'Home','go:home',page==='home'?'on':'')}
  ${button(ic('tests')+'Tests','go:tests',page==='tests'?'on':'')}
  ${button(ic('history')+'History','go:history',history?'on':'')}
- ${button(ic('settings',19)+'<span>Workspace</span>','workspace',!history&&page!=='tests'?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
+ ${button(ic('settings',19)+'<span>Workspace</span>','workspace',!history&&page!=='tests'&&page!=='home'?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
  </nav></div>
- <div class="row tools"><span class="row status">${ic('save',16)}<span data-sync>${saved?'Synced':'Sync pending'}</span></span>
- <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>${theme(dark)}${profileMenu}</div></div></header>`;
+ <div class="row tools">${theme(dark)}${profileMenu}</div></div></header>`;
 }
 
 const idKey=qs=>qs.map(q=>q.id).sort().join(',');
@@ -255,6 +257,177 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
  <div id="list" class="test-cards">${size?content:emptyState}</div>
  <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
  </section></main>`;
+}
+
+const examCatalogMeta={
+ 'ssc cgl':{desc:'Combined Graduate Level',tiers:'TIER I · TIER II',icon:'target',order:1},
+ 'ssc chsl':{desc:'Combined Higher Secondary Level',tiers:'TIER I · TIER II',icon:'book',order:2},
+ 'ssc mts':{desc:'Multi-Tasking Staff',tiers:'PAPER I',icon:'shield',order:3},
+ 'ssc gd':{desc:'General Duty Constable',tiers:'CBT',icon:'check',order:4},
+ 'ssc cpo':{desc:'Central Police Organisation',tiers:'PAPER I · PAPER II',icon:'flag',order:5},
+ 'ssc selection post':{desc:'Phase Examination',tiers:'MATRIC · INTER · GRAD',icon:'grid',order:6}
+};
+export function examSummaries(allQs){
+ const map=new Map();
+ for(const q of allQs){
+  if(q.deleted||!q.exam)continue;
+  const key=examKey(q.exam);
+  if(!key)continue;
+  if(!map.has(key)){
+   const meta=examCatalogMeta[key];
+   map.set(key,{key,name:q.exam.trim(),desc:meta?.desc||'Exam Question Bank',tiers:meta?.tiers||'',icon:meta?.icon||'tests',order:meta?.order??99,questions:0,papers:new Set()});
+  }
+  const entry=map.get(key);
+  entry.questions++;
+  const {year,date,shift,tier}=paperMeta(q);
+  entry.papers.add(JSON.stringify([year,date,shift,tier,kinds(q)]));
+ }
+ return [...map.values()].map(e=>({...e,paperCount:e.papers.size})).sort((a,b)=>a.order-b.order||a.name.localeCompare(b.name,'en'));
+}
+export function featuredTests(qs,ui,exam,{done=[],live=[]}={}){
+ const fullModel=catalogue(qs,{...ui,tab:'full',status:'all',year:'',subject:''},exam,{done,live});
+ const out=[];
+ const seenIds=new Set();
+ const push=list=>{
+  for(const row of list){
+   if(out.length>=4)return;
+   const key=idKey(row.questions);
+   if(seenIds.has(key))continue;
+   seenIds.add(key);
+   out.push(row);
+  }
+ };
+ push(fullModel.list.map(t=>({...t,kindLabel:'full'})));
+ if(out.length<4){
+  const secModel=catalogue(qs,{...ui,tab:'sectional',status:'all',year:'',subject:''},exam,{done,live});
+  push(secModel.list.map(t=>({...t,kindLabel:'sectional'})));
+ }
+ return out;
+}
+export function homePage({exam,allQs,qs,done=[],live=[],ui,prog,featured,showAllExams=false}){
+ const exams=examSummaries(allQs);
+ const visibleExams=showAllExams?exams:exams.slice(0,4);
+ const gain=ui.gain??2;
+ const seen=new Set();
+ let totalCorrect=0,totalWrong=0,scoreSum=0,maxSum=0;
+ const bySub=new Map(subjects.map(s=>[s,{correct:0,wrong:0}]));
+ for(const a of done){
+  const s=scoreAttempt(a);
+  totalCorrect+=s.correct;totalWrong+=s.wrong;
+  scoreSum+=s.score;maxSum+=a.questions.length*a.positive;
+  a.questions.forEach((q,i)=>{
+   if(a.answers[i]!=null)seen.add(q.id);
+   const sub=subjectOf(q);
+   const bucket=bySub.get(sub);
+   if(!bucket||a.answers[i]==null)return;
+   if(a.answers[i]===q.correct)bucket.correct++;else bucket.wrong++;
+  });
+ }
+ const attemptedCount=qs.filter(q=>seen.has(q.id)).length;
+ const overallPct=qs.length?Math.round(100*attemptedCount/qs.length):0;
+ const avgScorePct=maxSum>0?Math.round(100*Math.max(0,scoreSum)/maxSum):null;
+ const overallAcc=totalCorrect+totalWrong?Math.round(100*totalCorrect/(totalCorrect+totalWrong)):null;
+ const activeKey=examKey(exam);
+ const subjectRows=subjects.map(label=>{
+  const {correct,wrong}=bySub.get(label);
+  const acc=correct+wrong?Math.round(100*correct/(correct+wrong)):null;
+  const cls=acc==null?'':acc<65?'low':'';
+  return `<div class="prep-row"><div class="between"><span>${esc(label)}</span><b>${acc==null?'—':acc+'%'}</b></div><div class="prep-bar"><i class="${cls}" style="width:${acc??0}%"></i></div></div>`;
+ }).join('');
+ const examCards=visibleExams.length?visibleExams.map((item,idx)=>{
+  const active=activeKey&&activeKey===item.key;
+  const pLabel=item.paperCount+(item.paperCount===1?' Paper':' Papers');
+  const qLabel=item.questions+(item.questions===1?' Ques':' Ques');
+  return `<article class="card exam-card${active?' active':''}"><div class="exam-card-top"><span class="exam-icon tone-${idx%4}">${ic(item.icon,20)}</span>${active?'<span class="attempt-status completed">Selected</span>':''}</div>
+  <h3>${esc(item.name)}</h3><p class="exam-desc">${esc(item.desc)}</p>${item.tiers?`<small class="exam-tier">${esc(item.tiers)}</small>`:''}
+  <div class="exam-pills"><span>${pLabel}</span><span>${qLabel}</span></div>
+  ${button('Explore Exam '+ic('chevron',15),'pick-exam:'+item.name,'exam-link')}</article>`;
+ }).join(''):`<div class="card pad gap home-empty"><h3>No exams in your bank yet</h3><p>Add questions in Question Management to populate your exam dashboard.</p><div class="line">${button('Open Question Management','go:management','primary')}</div></div>`;
+ const featuredCards=featured.length?featured.map((t,i)=>{
+  const stats=cardStats(t.questions,gain);
+  const title=formatCardTitle(t,t.kindLabel||'full');
+  const langTag=t.questions.some(q=>q.hi)?'EN / HI':'EN';
+  const statusCls=t.live?'paused':t.last?'completed':'';
+  const statusLabel=t.live?activeLabel(t.live):t.last?'Attempted':'Unattempted';
+  const metaNote=t.live?`${t.live.answers.filter(x=>x!=null).length}/${t.live.questions.length} done`:t.last?`${scoreAttempt(t.last).score}/${marks(t.last.questions.length,t.last.positive)}`:'';
+  const action=t.live?button('Resume '+ic('arrow',15),'resume:'+t.live.id,'primary wide-sm'):
+   t.last?button('View Result '+ic('arrow',15),'review:'+t.last.id,'plain wide-sm'):
+   button('Start Test '+ic('arrow',15),'start-featured:'+i,'plain wide-sm');
+  return `<article class="card featured-card"><div class="between featured-top"><span class="attempt-status ${statusCls}">${statusLabel}</span>${metaNote?`<small>${esc(metaNote)}</small>`:''}</div>
+  <h3>${esc(title)}</h3>
+  <div class="featured-meta"><span>${stats.count} Ques</span><span>${stats.totalMarks} Marks</span><span>${stats.mins} ${stats.mins===1?'Min':'Mins'}</span><span>${langTag}</span></div>
+  ${action}</article>`;
+ }).join(''):`<div class="card pad gap home-empty"><h3>No tests available for ${esc(exam||'this view')}</h3><p>Switch to another exam or add questions in Question Management to start practicing.</p><div class="line">${exam?button('Show All Exams','explore-all-exams','plain'):''}${button('Question Management','go:management','primary')}</div></div>`;
+ const startHeroAction=featured.length?'start-featured:0':'go:tests';
+ return `<main class="wrap home-page" aria-label="Home overview">
+ <section class="home-hero" aria-label="Welcome and preparation summary">
+  <div class="home-hero-grid">
+   <div class="home-hero-copy">
+    <span class="home-eyebrow">SSC EXAM PREPARATION</span>
+    <h1>Prepare Smarter.<br>Score Higher in SSC Exams.</h1>
+    <p>Practice SSC previous-year papers, sectional drills and topic chapters with realistic timers and detailed performance insights.</p>
+    <div class="home-ctas">
+     ${button('Explore Exams '+ic('chevron',16),'scroll-exams','primary')}
+     ${button('Start a Test',''+startHeroAction,'hero-secondary')}
+    </div>
+    <div class="home-checks">
+     <span>${ic('check',16)}Real Exam Pattern</span>
+     <span>${ic('check',16)}English + Hindi</span>
+     <span>${ic('check',16)}Detailed Solutions</span>
+     <span>${ic('check',16)}Progress Analytics</span>
+    </div>
+   </div>
+   <div class="card prep-card">
+    <div class="between prep-head"><h3>Your Preparation</h3><span class="prep-badge">${esc(exam||'All exams')}</span></div>
+    <div class="prep-row prep-overall"><div class="between"><span>Overall Progress</span><b>${overallPct}%</b></div><div class="prep-bar"><i style="width:${overallPct}%"></i></div></div>
+    <div class="prep-subjects">${subjectRows}</div>
+    <hr>
+    <div class="prep-stats">
+     <div><b>${done.length}</b><small>Tests</small></div>
+     <div><b>${avgScorePct==null?'—':avgScorePct+'%'}</b><small>Avg Score</small></div>
+     <div><b>${overallAcc==null?'—':overallAcc+'%'}</b><small>Accuracy</small></div>
+     <div><b>${prog?.streak||0}d</b><small>Streak</small></div>
+    </div>
+   </div>
+  </div>
+ </section>
+
+ <section id="home-exams" class="home-section" aria-label="Choose your exam">
+  <div class="between home-section-head">
+   <div><h2>Choose Your Exam</h2><p class="sub">Start focused preparation for your target examination.</p></div>
+   ${exams.length>4?button((showAllExams?'Show fewer':'View all exams')+' '+ic('chevron',15),'home-toggle-exams','plain'):button('Browse Tests '+ic('chevron',15),'explore-all-exams','plain')}
+  </div>
+  <div class="exam-grid">${examCards}</div>
+ </section>
+
+ <section class="home-section" aria-label="Featured tests">
+  <div class="between home-section-head">
+   <div><h2>Featured Tests</h2><p class="sub">Jump straight into a real paper from your question bank.</p></div>
+   ${featured.length?button('View all tests '+ic('chevron',15),'go:tests','plain'):''}
+  </div>
+  <div class="featured-grid">${featuredCards}</div>
+ </section>
+
+ <footer class="site-footer">
+  <div class="footer-grid">
+   <div class="footer-brand">${logo}<p>Your personal workspace for SSC previous-year papers, realistic mock tests and focused revision.</p></div>
+   <div class="footer-links"><h4>Product</h4>
+    <button type="button" data-action="go:home">Home</button>
+    <button type="button" data-action="home-tab:full">Full-Length Tests</button>
+    <button type="button" data-action="home-tab:sectional">Sectional Tests</button>
+    <button type="button" data-action="home-tab:chapters">Chapters</button>
+    <button type="button" data-action="go:history">History</button>
+   </div>
+   <div class="footer-links"><h4>Support</h4>
+    <button type="button" data-action="go:profile">Profile</button>
+    <button type="button" data-action="go:settings">Preferences</button>
+    <button type="button" data-action="go:help">Help &amp; Support</button>
+    <button type="button" data-action="go:notebook">Mistake Notebook</button>
+   </div>
+  </div>
+  <div class="between footer-bottom"><small>© 2026 Testbank. All rights reserved.</small><small>Personal SSC Exam Practice Workspace</small></div>
+ </footer>
+ </main>`;
 }
 
 export const elapsed=a=>(a.times||[]).reduce((sum,t)=>sum+t,0);

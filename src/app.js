@@ -4,8 +4,8 @@ import {buildFullTest} from './catalog.js';
 import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=32';
-import * as portal from './portal.js?v=32';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=34';
+import * as portal from './portal.js?v=34';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -74,7 +74,7 @@ const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let route='',modal=null,profileOpen=false,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
-let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
+let model,featured=[],showAllExams=false,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
 const ui={tab:'full',status:'all',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 const dark=()=>document.documentElement?.classList?.contains('dark')||false;
@@ -140,8 +140,14 @@ function checkpoint(){
 function activeAll(){return state.attempts.filter(a=>!a.deleted&&a.status==='active');}
 function status(value){
  saved=value==='Synced';
- const el=document.querySelector('[data-sync]');
- if(el)el.textContent=value;
+ const els=document.querySelectorAll?.('[data-sync]')||[document.querySelector('[data-sync]')].filter(Boolean);
+ for(const el of els){
+  el.textContent=value;
+  if(el.classList?.contains?.('attempt-status')){
+   el.classList.toggle('completed',saved);
+   el.classList.toggle('pending',!saved);
+  }
+ }
 }
 function flush(){
  if(sending)return sending;
@@ -187,7 +193,7 @@ async function refreshHistory(){
    local.set(row.id,row);known.attempts.set(row.id,row.updated_at);
   }
   state.attempts=[...local.values()];
-  if(!modal&&['history','tests','progress','notebook','settings','profile'].includes(route))render();
+  if(!modal&&['home','history','tests','progress','notebook','settings','profile'].includes(route))render();
  }finally{syncBusy=false;}
 }
 window.addEventListener('beforeunload',e=>{
@@ -258,6 +264,12 @@ function resizeAvatar(file){
 }
 function top(){
  return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user:profileUser(),profileOpen});
+}
+function homeLanding(){
+ const qs=questions(),completed=done(),activeList=liveAttempts();
+ featured=portal.featuredTests(qs,ui,targetExam(),{done:completed,live:activeList});
+ const prog=progress(attempts());
+ return portal.homePage({exam:targetExam(),allQs:allQuestions(),qs,done:completed,live:activeList,ui,prog,featured,showAllExams});
 }
 function home(){const warning='';
  const qs=questions(),completed=done(),activeList=liveAttempts();
@@ -421,7 +433,7 @@ function renderQuotas(exam,year=''){
 function settings(){
  return `${heading('WORKSPACE','Settings','Manage your account and study preferences.')}
  <section class="panel settings-panel"><h2>Private account</h2><p>Completed tests and question edits sync automatically. Open History to refresh results from other devices. Finish any active test before signing out.</p>
- <div class="account-line"><strong>${esc(user.email)}</strong><div class="card-actions">${btn('Profile','go:profile','secondary')}${btn('Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div></section>
+ <div class="account-line"><div class="row"><strong>${esc(user.email)}</strong><span class="attempt-status ${saved?'completed':'pending'}" data-sync>${saved?'Synced':'Sync pending'}</span></div><div class="card-actions">${btn('Profile','go:profile','secondary')}${btn('Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div></section>
  <section class="panel settings-panel"><h2>Study preferences</h2>
  <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
  <label class="field"><span>Appearance</span><select name="theme">${[["dark","Dark"],["light","Light"],["system","System"]].map(([v,l])=>`<option value="${v}" ${(prefs().theme||'system')===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -440,7 +452,7 @@ function profilePage(){
  return `${heading('ACCOUNT','Profile','Manage your profile details, security settings and workspace access.')}
  <section class="panel settings-panel profile-overview">
  <div class="profile-hero"><div class="profile-avatar-lg" aria-hidden="true">${portal.avatarInner(info)}</div>
- <div class="profile-meta"><h2>${esc(displayName)}</h2>${info.email?`<p>${esc(info.email)}</p>`:''}<span class="attempt-status ${saved?'completed':'pending'}">${syncText}</span></div>
+ <div class="profile-meta"><h2>${esc(displayName)}</h2>${info.email?`<p>${esc(info.email)}</p>`:''}<span class="attempt-status ${saved?'completed':'pending'}" data-sync>${syncText}</span></div>
  <div class="card-actions">${btn('Sync now','sync','primary','cloud')}</div></div>
  <div class="profile-stats"><div><small>Completed tests</small><b>${completed.length}</b></div><div><small>Questions attempted</small><b>${seen.size}</b></div><div><small>Daily goal</small><b>${goal}</b></div></div>
  </section>
@@ -465,7 +477,7 @@ function profilePage(){
  <div class="info-grid">
  <div><small>Email</small><strong>${esc(info.email||'—')}</strong></div>
  <div><small>Account ID</small><strong class="mono-id">${esc(user.id||'—')}</strong></div>
- <div><small>Sync status</small><strong>${syncText}</strong></div>
+ <div><small>Sync status</small><strong data-sync>${syncText}</strong></div>
  <div><small>Workspace access</small><strong>Private owner</strong></div>
  </div></section>
  <section class="panel settings-panel"><div class="account-line"><div class="card-actions">${btn('Preferences','go:settings','secondary','sliders')}${btn('Help &amp; Support','go:help','secondary')}</div>${btn('Sign out','signout','danger')}</div></section>`;
@@ -533,7 +545,7 @@ function render(){
  const [path,id]=location.hash.slice(1).split('/');
  activeId=id||null;
  const aliases={bank:'management',dashboard:'tests',pyqs:'tests',chapters:'tests',full:'tests',sectional:'tests',shifts:'tests',custom:'tests'};
- route=Object.hasOwn(aliases,path)?aliases[path]:path||'tests';
+ route=Object.hasOwn(aliases,path)?aliases[path]:path||'home';
  const a=activeId?current():null;
  if(route==='assessment'&&a?.status==='completed')route='review';
  if(['review','solutions'].includes(route)&&a?.status==='active')route='assessment';
@@ -549,6 +561,7 @@ function render(){
  }
  let content='',standalone=false;
  switch(route){
+ case 'tests':content=home();break;
  case 'management':content=bank();break;
  case 'history':content=portal.historyPage(targetExam(),done(),liveAttempts(),historyFilter,historyPage);break;
  case 'notebook':content=notebookPanel(notebook(attempts(),questions()),notebookTab);break;
@@ -578,7 +591,7 @@ function render(){
   standalone=true;
   break;
  }
- default:route='tests';content=home();
+ default:route='home';content=homeLanding();
  }
  app.innerHTML=standalone?content:top()+(content.startsWith('<main')?content:`<main class="wrap auxiliary">${content}</main>`);
  if(route==='management')renderList();
@@ -771,6 +784,18 @@ document.addEventListener('click',async e=>{
   const input=document.querySelector('#find-test');input.value='';filterTests(input);input.focus();break;
  }
  case 'choose':selectTest(Number(args[0]));break;
+ case 'scroll-exams':document.querySelector('#home-exams')?.scrollIntoView?.({behavior:'smooth',block:'start'});break;
+ case 'home-toggle-exams':showAllExams=!showAllExams;render();break;
+ case 'explore-all-exams':selectExam('');go('tests');break;
+ case 'pick-exam':selectExam(args.join(':'));go('tests');break;
+ case 'home-tab':resetSelection(args[0]||'full');go('tests');break;
+ case 'start-featured':{
+  const row=featured[Number(args[0])];
+  if(!row?.questions?.length)break;
+  const minutes=Math.min(360,Math.max(1,row.questions.length));
+  configure(row.questions,row.title,ui.mode||'exam',{minutes,positive:ui.gain,negative:ui.loss});
+  break;
+ }
  case 'start-card':{
   const row=model?.list[Number(args[0])];
   if(!row?.questions?.length)break;

@@ -8,7 +8,10 @@ test('header renders avatar button and dropdown menu items next to theme button'
   page:'tests',exam:'SSC CGL',exams:['SSC CGL'],dark:false,saved:true,
   user:{name:'Rohan Sharma',email:'rohan@example.com',avatar:''},profileOpen:false
  });
- assert.match(html,/data-action="theme"[\s\S]*class="profile-menu-wrap"[\s\S]*data-action="profile-menu"/);
+ assert.match(html,/class="brand"[\s\S]*Testbank<\/div>\s*<select id="target-exam"/);
+ assert.match(html,/id="target-exam"[\s\S]*<nav aria-label="Main">/);
+ assert.doesNotMatch(html,/data-sync|Synced|Sync pending/);
+ assert.match(html,/class="row tools"><button[^>]*data-action="theme"[\s\S]*class="profile-menu-wrap"[\s\S]*data-action="profile-menu"/);
  assert.match(html,/<span>R<\/span>/);
  assert.match(html,/id="profile-dropdown"[^>]*hidden/);
  for(const label of ['Profile','Preferences','Help &amp; Support','Sign out']){
@@ -84,8 +87,14 @@ test('profile menu, profile page, password actions and help page work end to end
   assert.match(profileHtml,/Send reset email/);
   assert.match(profileHtml,/owner-1/);
   assert.match(profileHtml,/Private owner/);
+  assert.match(profileHtml,/data-sync/);
   assert.match(profileHtml,/Help &amp; Support/);
   assert.match(profileHtml,/Sign out/);
+
+  // Verify Settings also shows live sync status
+  location.hash='#settings';win.hashchange();
+  assert.match(appHtml(),/Private account[\s\S]*data-sync/);
+  location.hash='#profile';win.hashchange();
 
   // Update full name and verify header avatar initial updates
   const NativeFormData=globalThis.FormData;
