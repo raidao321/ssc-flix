@@ -1,10 +1,11 @@
 import {scopedQuestions,scopedAttempts,examOptions,examKey} from './scope.js';
 import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAttempt} from './core.js?v=13';
 import {buildFullTest} from './catalog.js';
+import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=31';
-import * as portal from './portal.js?v=31';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=32';
+import * as portal from './portal.js?v=32';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -71,7 +72,7 @@ let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
 let historyFilter='all',historyPage=0;
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
-let route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
+let route='',modal=null,profileOpen=false,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
 let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
 const ui={tab:'full',status:'all',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
@@ -186,7 +187,7 @@ async function refreshHistory(){
    local.set(row.id,row);known.attempts.set(row.id,row.updated_at);
   }
   state.attempts=[...local.values()];
-  if(!modal&&['history','tests','progress','notebook','settings'].includes(route))render();
+  if(!modal&&['history','tests','progress','notebook','settings','profile'].includes(route))render();
  }finally{syncBusy=false;}
 }
 window.addEventListener('beforeunload',e=>{
@@ -216,8 +217,47 @@ function selectExam(value){
  state.prefs={...prefs(),targetExam:value,subject:''};
  readRules();persist();
 }
+function profileUser(){
+ return {name:prefs().fullName||'',email:user.email||'',avatar:prefs().avatar||''};
+}
+function syncProfileMenu(){
+ const btnEl=document.querySelector('[data-action="profile-menu"]');
+ const menuEl=document.querySelector('#profile-dropdown');
+ btnEl?.setAttribute?.('aria-expanded',String(profileOpen));
+ if(menuEl)menuEl.hidden=!profileOpen;
+}
+function closeProfileMenu(){
+ if(!profileOpen)return false;
+ profileOpen=false;
+ syncProfileMenu();
+ return true;
+}
+function resizeAvatar(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(Error('Could not read that image.'));
+  reader.onload=()=>{
+   const img=new Image();
+   img.onerror=()=>reject(Error('Could not load that image.'));
+   img.onload=()=>{
+    const size=128,canvas=document.createElement('canvas');
+    canvas.width=size;canvas.height=size;
+    const ctx=canvas.getContext('2d');
+    const side=Math.min(img.naturalWidth,img.naturalHeight);
+    const sx=Math.max(0,(img.naturalWidth-side)/2);
+    const sy=Math.max(0,(img.naturalHeight-side)/2);
+    ctx.drawImage(img,sx,sy,side,side,0,0,size,size);
+    let dataUrl=canvas.toDataURL('image/webp',0.85);
+    if(!dataUrl.startsWith('data:image/webp'))dataUrl=canvas.toDataURL('image/jpeg',0.85);
+    resolve(dataUrl);
+   };
+   img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+ });
+}
 function top(){
- return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved});
+ return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user:profileUser(),profileOpen});
 }
 function home(){const warning='';
  const qs=questions(),completed=done(),activeList=liveAttempts();
@@ -381,12 +421,81 @@ function renderQuotas(exam,year=''){
 function settings(){
  return `${heading('WORKSPACE','Settings','Manage your account and study preferences.')}
  <section class="panel settings-panel"><h2>Private account</h2><p>Completed tests and question edits sync automatically. Open History to refresh results from other devices. Finish any active test before signing out.</p>
- <div class="account-line"><strong>${esc(user.email)}</strong><div class="card-actions">${btn('Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div></section>
+ <div class="account-line"><strong>${esc(user.email)}</strong><div class="card-actions">${btn('Profile','go:profile','secondary')}${btn('Sync now','sync','primary','cloud')}${btn('Sign out','signout')}</div></div></section>
  <section class="panel settings-panel"><h2>Study preferences</h2>
  <form id="prefs-form" class="stack"><label class="field"><span>Daily question goal</span><input name="goal" type="number" min="1" max="2000" value="${prefs().goal||25}" required></label>
  <label class="field"><span>Appearance</span><select name="theme">${[["dark","Dark"],["light","Light"],["system","System"]].map(([v,l])=>`<option value="${v}" ${(prefs().theme||'system')===v?'selected':''}>${l}</option>`).join('')}</select></label>
  <label class="field"><span>Question language</span><select name="lang"><option value="en" ${prefs().lang!=='hi'?'selected':''}>English</option><option value="hi" ${prefs().lang==='hi'?'selected':''}>Hindi when available</option></select></label><button class="btn primary">Save preferences</button></form></section>
  <section class="panel settings-panel"><h2>Install app</h2><p>Use your browser’s install or Add to Home Screen option. Connect to the internet to sign in and load your papers.</p>${btn('Install Testbank','install','secondary','plus')}</section>`;
+}
+function profilePage(){
+ const info=profileUser();
+ const displayName=portal.profileName(info);
+ const hasAvatar=Boolean(portal.safeAvatar(info.avatar));
+ const completed=done();
+ const seen=new Set();
+ for(const a of completed)for(let i=0;i<a.questions.length;i++)if(a.answers[i]!=null)seen.add(a.questions[i].id);
+ const goal=prefs().goal||25;
+ const syncText=saved?'Synced':'Sync pending';
+ return `${heading('ACCOUNT','Profile','Manage your profile details, security settings and workspace access.')}
+ <section class="panel settings-panel profile-overview">
+ <div class="profile-hero"><div class="profile-avatar-lg" aria-hidden="true">${portal.avatarInner(info)}</div>
+ <div class="profile-meta"><h2>${esc(displayName)}</h2>${info.email?`<p>${esc(info.email)}</p>`:''}<span class="attempt-status ${saved?'completed':'pending'}">${syncText}</span></div>
+ <div class="card-actions">${btn('Sync now','sync','primary','cloud')}</div></div>
+ <div class="profile-stats"><div><small>Completed tests</small><b>${completed.length}</b></div><div><small>Questions attempted</small><b>${seen.size}</b></div><div><small>Daily goal</small><b>${goal}</b></div></div>
+ </section>
+ <section class="panel settings-panel"><h2>Edit Profile</h2>
+ <form id="profile-form" class="stack">
+ <label class="field"><span>Full Name</span><input name="fullName" type="text" maxlength="80" autocomplete="name" placeholder="Enter your full name" value="${esc(info.name)}"></label>
+ <label class="field"><span>Email</span><input type="email" value="${esc(info.email)}" readonly disabled><small class="muted">Email changes are disabled because this private workspace is locked to its owner account.</small></label>
+ <div class="field"><span>Profile Photo <span class="muted">(optional)</span></span>
+ <div class="photo-controls"><label class="btn secondary photo-upload" for="profile-photo">${icon('upload',16)} Upload photo</label><input id="profile-photo" type="file" accept="image/*" hidden>${hasAvatar?btn('Remove photo','remove-avatar','plain'):''}</div>
+ <small class="muted">Images are resized locally to a 128×128 square and saved on this device.</small></div>
+ <div class="card-actions"><button class="btn primary" type="submit">Save profile</button></div>
+ </form></section>
+ <section class="panel settings-panel"><h2>Account &amp; Security</h2>
+ <form id="password-form" class="stack">
+ <div class="form-grid">
+ <label class="field"><span>New password</span><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required></label>
+ <label class="field"><span>Confirm password</span><input name="confirm" type="password" minlength="8" autocomplete="new-password" placeholder="Re-enter new password" required></label>
+ </div>
+ <div class="card-actions"><button class="btn primary" type="submit">Update password</button>${info.email?btn('Send reset email','reset-password','secondary'):''}</div>
+ </form>
+ <hr class="section-rule">
+ <div class="info-grid">
+ <div><small>Email</small><strong>${esc(info.email||'—')}</strong></div>
+ <div><small>Account ID</small><strong class="mono-id">${esc(user.id||'—')}</strong></div>
+ <div><small>Sync status</small><strong>${syncText}</strong></div>
+ <div><small>Workspace access</small><strong>Private owner</strong></div>
+ </div></section>
+ <section class="panel settings-panel"><div class="account-line"><div class="card-actions">${btn('Preferences','go:settings','secondary','sliders')}${btn('Help &amp; Support','go:help','secondary')}</div>${btn('Sign out','signout','danger')}</div></section>`;
+}
+function helpPage(){
+ return `${heading('SUPPORT','Help &amp; Support','Guides, shortcuts and answers for using Testbank.')}
+ <section class="panel settings-panel"><h2>Getting Started</h2>
+ <div class="help-list">
+ <div><h3>Full-Length papers</h3><p>Shows complete shifts that contain all four core subjects: Maths, Reasoning, English and General Awareness.</p></div>
+ <div><h3>Sectional &amp; Chapters</h3><p>Filter by subject and year to drill individual shifts or topic chapters. Use the status pills to focus on unattempted, paused or attempted sets.</p></div>
+ <div><h3>Mixed tests</h3><p>Build a balanced custom set from the active exam and subject filter without replacement.</p></div>
+ <div><h3>Test settings modal</h3><p>Click Start Now or Reattempt on any card to choose Exam or Practice mode, timer duration and marking rules before starting.</p></div>
+ </div></section>
+ <section class="panel settings-panel"><h2>Keyboard Shortcuts</h2>
+ <div class="shortcuts-list">
+ <div><kbd>1</kbd> – <kbd>4</kbd><span>Select options A–D during an active test</span></div>
+ <div><kbd>←</kbd> / <kbd>→</kbd><span>Move to the previous or next question</span></div>
+ <div><kbd>Esc</kbd><span>Close open dialogs, sheets or the account menu</span></div>
+ <div><strong>Pause</strong><span>Freeze the countdown timer and save progress before leaving</span></div>
+ </div></section>
+ <section class="panel settings-panel"><h2>Frequently Asked Questions</h2>
+ <div class="faq-list">
+ <details><summary>Why are some shifts missing from Full-Length?</summary><p>Only shifts containing all four core subjects (Maths, Reasoning, English and General Awareness) appear in Full-Length. Partial shifts are always available under Sectional.</p></details>
+ <details><summary>How do Paused and Attempted status filters work?</summary><p>If a test has both a completed attempt and an active paused attempt, it appears under Paused first so you can resume your in-progress session quickly.</p></details>
+ <details><summary>How do English and Hindi translations work?</summary><p>Tests showing English, Hindi include Hindi translations for questions where available. Switch languages anytime during a test or review, or set your default under Preferences.</p></details>
+ <details><summary>How does cloud sync and offline recovery work?</summary><p>Answers and completed results sync automatically to your private cloud account. If your connection drops, unsynced progress is queued locally on this device and retried when you reconnect or press Sync now.</p></details>
+ </div></section>
+ <section class="panel settings-panel"><h2>App &amp; Shortcuts</h2>
+ <p>Testbank version <strong>${esc(config.version)}</strong></p>
+ <div class="card-actions">${btn('Install Testbank','install','primary','plus')}${btn('Profile','go:profile','secondary')}${btn('Preferences','go:settings','secondary')}${btn('History','go:history','secondary')}</div></section>`;
 }
 // Resolve snapshots through the live bank so each diagram is fetched once per session.
 function revisionRows(){return notebook(attempts(),questions()).filter(r=>notebookTab==='wrong'?r.wrong:notebookTab==='blank'?r.blank:notebookTab==='bookmarked'?r.q.bookmarked:notebookTab==='slow'?r.slow:r.wrong>=2);}
@@ -448,6 +557,8 @@ function render(){
   content=`<div class="card pad gap"><h2>Daily goal</h2><div>${p.today} of ${goal} questions · ${p.streak} day streak</div><div class="track"><div style="width:${Math.min(100,100*p.today/goal)}%"></div></div></div>`+progressPanel(attempts(),p);
   break;
  }
+ case 'profile':content=profilePage();break;
+ case 'help':content=helpPage();break;
  case 'settings':content=settings();break;
  case 'assessment':case 'solutions':case 'review':{
   if(!a){content=empty('Test unavailable','This attempt could not be found.',btn('Go to history','go:history'));break;}
@@ -475,7 +586,7 @@ function render(){
  beginTiming();
 }
 function go(r){
- closeModal();hideSheet();
+ closeProfileMenu();closeModal();hideSheet();
  if(location.hash==='#'+r){render();window.scrollTo(0,0);}
  else location.hash=r;
 }
@@ -621,12 +732,14 @@ let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;});
 document.addEventListener('click',async e=>{
  const target=e.target.closest('[data-action]');
+ if(profileOpen&&!e.target.closest?.('.profile-menu-wrap'))closeProfileMenu();
  if(e.target.classList?.contains('modal-backdrop')&&!modal?.locked){closeModal();return;}
  if(document.body.classList.contains?.('sheet-open')&&!e.target.closest('.sheet')){hideSheet();return;}
  if(!target)return;
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
+ case 'profile-menu':profileOpen=!profileOpen;syncProfileMenu();break;
  case 'retry-images':render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
@@ -635,7 +748,7 @@ document.addEventListener('click',async e=>{
  case 'reset-bank':resetBank();render();break;
  case 'theme':setPref('theme',dark()?'light':'dark');applyTheme();updateThemeButton();break;
  case 'go':go(args[0]);break;
- case 'workspace':workspace();break;
+ case 'workspace':closeProfileMenu();workspace();break;
  case 'close':if(!modal?.locked)closeModal();break;
  case 'show-sheet':showSheet();break;
  case 'hide-sheet':hideSheet();break;
@@ -748,7 +861,20 @@ document.addEventListener('click',async e=>{
   const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;if(args[0]==='a')touchAttempt(item);else item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
  case 'sync':
   if(!syncBusy&&await flush()){await refreshHistory();toast('History synced.');}break;
+ case 'remove-avatar':
+  setPref('avatar','');render();toast('Profile photo removed.');break;
+ case 'reset-password':{
+  if(!user.email){toast('No email address is linked to this account.');break;}
+  const originalText=target.textContent;
+  target.disabled=true;target.textContent='Sending…';
+  try{
+   await cloud.requestPasswordReset(user.email);
+   toast('Password reset email sent to '+user.email+'.');
+  }finally{target.disabled=false;target.textContent=originalText;}
+  break;
+ }
  case 'signout':
+  closeProfileMenu();
   pauseOthers();persist();
   if(!await flush()&&!confirm('Some changes have not synced. Sign out and retry syncing on this device later?'))break;
   sessionStorage.removeItem(pendingKey);await cloud.signOut();break;
@@ -764,6 +890,16 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',async e=>{
  const t=e.target;
  if(t.id==='review-only'){managedSelection.clear();reviewOnly=t.checked;listPage=0;render();return;}
+ if(t.id==='profile-photo'){
+  const file=t.files?.[0];
+  if(!file)return;
+  if(!file.type?.startsWith('image/')){toast('Choose a valid image file.');t.value='';return;}
+  try{
+   const dataUrl=await resizeAvatar(file);
+   setPref('avatar',dataUrl);render();toast('Profile photo updated.');
+  }catch(err){toast(err.message||'Could not update profile photo.');}
+  t.value='';return;
+ }
  if(t.dataset?.managePick){if(t.checked)managedSelection.add(t.dataset.managePick);else managedSelection.delete(t.dataset.managePick);managementToolbar();return;}
  if(t.id==='target-exam'){
   selectExam(t.value);closeModal();
@@ -802,9 +938,29 @@ document.addEventListener('change',async e=>{
  if(['exam','year','subject','chapter'].includes(t.id)){managedSelection.clear();filters[t.id]=t.value;listPage=0;render();return;}
 });
 document.addEventListener('submit',async e=>{
-const form=e.target;if(!['test-form','add-form','prefs-form','full-form','manage-label-form'].includes(form.id))return;
+const form=e.target;if(!['test-form','add-form','prefs-form','profile-form','password-form','full-form','manage-label-form'].includes(form.id))return;
  e.preventDefault();const fd=new FormData(form);
  try{
+ if(form.id==='profile-form'){
+  const fullName=String(fd.get('fullName')||'').trim().slice(0,80);
+  setPref('fullName',fullName);
+  render();toast('Profile updated.');return;
+ }
+ if(form.id==='password-form'){
+  const password=String(fd.get('password')||'');
+  const confirmPass=String(fd.get('confirm')||'');
+  if(password.length<8)throw Error('Password must be at least 8 characters.');
+  if(password!==confirmPass)throw Error('Passwords do not match.');
+  const submitBtn=form.querySelector('button[type="submit"]');
+  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent='Updating…';}
+  try{
+   await cloud.updatePassword(password);
+   form.reset?.();toast('Password updated.');
+  }finally{
+   if(submitBtn){submitBtn.disabled=false;submitBtn.textContent='Update password';}
+  }
+  return;
+ }
  if(form.id==='manage-label-form'){
   const changes=Object.fromEntries([...fd].filter(([k,v])=>k!=='verified'&&String(v).trim()).map(([k,v])=>[k,String(v).trim()]));
   if(!Object.keys(changes).length&&!fd.has('verified'))throw Error('Enter a label or mark labels verified.');
@@ -841,7 +997,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(route==='assessment'||route==='solutions')render();
 });
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(modal){if(!modal.locked)closeModal();}else hideSheet();return;}
+ if(e.key==='Escape'){if(profileOpen){closeProfileMenu();document.querySelector('[data-action="profile-menu"]')?.focus?.();}else if(modal){if(!modal.locked)closeModal();}else hideSheet();return;}
  const sheet=document.querySelector('.sheet');
  const panel=modal?overlay:sheet;
  if(panel&&e.key==='Tab'){
@@ -883,7 +1039,7 @@ function expireAndRender(){
  beginTiming();return false;
 }
 function navigate(){
- closeModal();listPage=0;expire();
+ closeProfileMenu();closeModal();listPage=0;expire();
  if(location.hash==='#chapters')resetSelection('chapters');
  if(location.hash.startsWith('#pyqs'))resetSelection();
  render();window.scrollTo(0,0);if(route==='history')refreshHistory().catch(()=>toast('Unable to refresh history.'));

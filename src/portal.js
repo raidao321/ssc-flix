@@ -2,7 +2,7 @@ import {renderMathText} from './math.js?v=26';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
-import {ic,logo,art} from './visuals.js?v=15';
+import {ic,logo,art} from './visuals.js?v=16';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -30,9 +30,38 @@ const dateText=(date,long=false)=>{
  return dateStyles[Number(long)].format(d);
 };
 export const theme=dark=>button(ic(dark?'sun':'moon',19),'theme','theme',`aria-label="Switch to ${dark?'light':'dark'} mode" title="Switch theme"`);
+export function safeAvatar(src){
+ return typeof src==='string'&&/^data:image\/(webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+$/.test(src)?src:'';
+}
+export function profileName(user){
+ const name=user?.name?.trim();
+ if(name)return name;
+ const email=user?.email?.trim();
+ return email?email.split('@')[0]:'Account';
+}
+export function profileInitial(user){
+ const label=(user?.name||user?.email||'').trim();
+ return label?label.charAt(0).toUpperCase():'U';
+}
+export function avatarInner(user){
+ const src=safeAvatar(user?.avatar);
+ return src?`<img src="${esc(src)}" alt="">`:`<span>${esc(profileInitial(user))}</span>`;
+}
 const close=()=>button(ic('close'),'hide-sheet','flat mob','aria-label="Close panel"');
-export function header({page,exam,exams,dark,saved}){
+export function header({page,exam,exams,dark,saved,user=null,profileOpen=false}){
  const history=['history','review'].includes(page);
+ const name=profileName(user);
+ const email=user?.email||'';
+ const profileMenu=user?`<div class="profile-menu-wrap">${button(avatarInner(user),'profile-menu','avatar-btn',`aria-haspopup="menu" aria-expanded="${Boolean(profileOpen)}" aria-label="Account menu" title="${esc(name)}"`)}
+ <div class="profile-dropdown" id="profile-dropdown" role="menu" aria-label="Account menu" ${profileOpen?'':'hidden'}>
+ <div class="profile-dropdown-head"><div class="avatar-sm" aria-hidden="true">${avatarInner(user)}</div><div class="profile-dropdown-meta"><strong>${esc(name)}</strong>${email?`<small>${esc(email)}</small>`:''}</div></div>
+ <hr>
+ <button type="button" class="menu-item" role="menuitem" data-action="go:profile">${ic('user',16)}<span>Profile</span></button>
+ <button type="button" class="menu-item" role="menuitem" data-action="go:settings">${ic('settings',16)}<span>Preferences</span></button>
+ <button type="button" class="menu-item" role="menuitem" data-action="go:help">${ic('help',16)}<span>Help &amp; Support</span></button>
+ <hr>
+ <button type="button" class="menu-item danger" role="menuitem" data-action="signout">${ic('logout',16)}<span>Sign out</span></button>
+ </div></div>`:'';
  return `<header><div class="wrap between mainnav"><div class="row brandbar">${logo}
  <nav aria-label="Main">
  ${button(ic('tests')+'Tests','go:tests',page==='tests'?'on':'')}
@@ -40,7 +69,7 @@ export function header({page,exam,exams,dark,saved}){
  ${button(ic('settings',19)+'<span>Workspace</span>','workspace',!history&&page!=='tests'?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
  </nav></div>
  <div class="row tools"><span class="row status">${ic('save',16)}<span data-sync>${saved?'Synced':'Sync pending'}</span></span>
- <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>${theme(dark)}</div></div></header>`;
+ <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>${theme(dark)}${profileMenu}</div></div></header>`;
 }
 
 const idKey=qs=>qs.map(q=>q.id).sort().join(',');

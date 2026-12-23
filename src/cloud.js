@@ -17,8 +17,15 @@ async function request(path,{method='GET',body,token,headers={}}={}){
   ...(body?{body:JSON.stringify(body)}:{})});
  if(!res.ok){
   if((token&&[401,403].includes(res.status))||(path.includes('refresh_token')&&[400,401].includes(res.status)))lock();
-  throw Error(res.status===429?'Too many requests. Please wait and try again.':
-   path.includes('grant_type=password')?'Check your email and password.':'Could not sync. Check your connection and retry.');
+  if(res.status===429)throw Error('Too many requests. Please wait and try again.');
+  if(path.includes('grant_type=password'))throw Error('Check your email and password.');
+  if(path==='/auth/v1/user'){
+   let detail='';
+   try{const err=await res.json();detail=err?.msg||err?.error_description||err?.message||'';}catch{}
+   throw Error(detail||'Could not update password. Please try again.');
+  }
+  if(path==='/auth/v1/recover')throw Error('Could not send reset email. Check your connection and retry.');
+  throw Error('Could not sync. Check your connection and retry.');
  }
  const raw=await res.text();
  return raw?JSON.parse(raw):null;
@@ -49,6 +56,12 @@ export async function signOut(){
  locked=true;
  try{if(token)await request('/auth/v1/logout?scope=local',{method:'POST',token});}catch{}
  finally{lock();}
+}
+export async function updatePassword(password){
+ return request('/auth/v1/user',{method:'PUT',body:{password},token:await access()});
+}
+export async function requestPasswordReset(email){
+ return request('/auth/v1/recover',{method:'POST',body:{email}});
 }
 export async function authorize(){
  if(await request('/rest/v1/rpc/tb_is_owner',{method:'POST',body:{},token:await access()})!==true){
