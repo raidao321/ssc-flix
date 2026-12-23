@@ -102,6 +102,7 @@ test('status filter pills classify Paused over Attempted, show counts, place cor
  assert.match(fullHtml,/data-action="review:done-2"/);
  assert.match(fullHtml,/Reattempt/);
  assert.match(fullHtml,/Start Now/);
+ assert.match(fullHtml,/catalog-heading"><h2>Full-Length<\/h2><small id="section-count">3 papers<\/small><\/div>/);
  const uiUnatt={...ui,status:'unattempted',pick:''};
  const unattModel=catalogue(qs,uiUnatt,'SSC CGL',{done:[done2,done1],live:[live1]});
  assert.equal(unattModel.list.length,1);
@@ -114,14 +115,17 @@ test('status filter pills classify Paused over Attempted, show counts, place cor
  assert.doesNotMatch(mixHtml,/id="status-filter"/);
  assert.match(mixHtml,/mixed-card/);
  assert.match(mixHtml,/data-action="start-mixed"/);
+ assert.match(mixHtml,/catalog-heading"><h2>Mixed<\/h2><small id="section-count">3 questions available<\/small><\/div>/);
  const uiSec={...ui,tab:'sectional',status:'all',subject:'Maths',pick:''};
  const secModel=catalogue(qs,uiSec,'SSC CGL',{done:[done2,done1],live:[live1]});
  const secHtml=testsPage({qs,done:[done2,done1],live:live1,activeAttempts:[live1],ui:uiSec,model:secModel,exam:'SSC CGL',saved:true});
  assert.match(secHtml,/id="pyq-subject".*id="status-filter"/s);
+ assert.match(secHtml,/catalog-heading"><h2>Sectional<\/h2><small id="section-count">3 sectionals<\/small><\/div>/);
  const uiCh={...ui,tab:'chapters',status:'all',subject:'Maths',pick:''};
  const chModel=catalogue(qs,uiCh,'SSC CGL',{done:[done2,done1],live:[live1]});
  const chHtml=testsPage({qs,done:[done2,done1],live:live1,activeAttempts:[live1],ui:uiCh,model:chModel,exam:'SSC CGL',saved:true});
  assert.match(chHtml,/id="pyq-subject".*id="status-filter"/s);
+ assert.match(chHtml,/catalog-heading"><h2>Chapters<\/h2><small id="section-count">1 chapter<\/small><\/div>/);
 });
 
 

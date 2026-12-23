@@ -3,8 +3,8 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=30';
-import * as portal from './portal.js?v=30';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=31';
+import * as portal from './portal.js?v=31';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -249,7 +249,9 @@ function filterTests(input){
   if(first===-1)first=i;
   n++;
  }
- document.querySelector('#match-count').textContent=portal.countLabel(ui.tab,n);
+ const label=portal.countLabel(ui.tab,n);
+ const matchEl=document.querySelector('#match-count');if(matchEl)matchEl.textContent=label;
+ const sectionEl=document.querySelector('#section-count');if(sectionEl)sectionEl.textContent=label;
  list.hidden=n===0;
  const noTest=document.querySelector('#no-test');if(noTest)noTest.hidden=n>0;
  const setupEl=document.querySelector('.setup');if(setupEl)setupEl.hidden=n===0;

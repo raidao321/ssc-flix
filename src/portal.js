@@ -210,6 +210,8 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
   const active=statusFilter===key;
   return button(`<span>${label}</span><span class="chip-count">${statusCounts[key]||0}</span>`,'status:'+key,'status-pill'+(active?' on':''),`aria-pressed="${active}"`);
  }).join('')}</div>`;
+ const sectionLabel=tabs.find(([key])=>key===ui.tab)?.[1]||'Full-Length';
+ const sectionCount=ui.tab==='mixed'?quantity(pool.length)+' available':countLabel(ui.tab,list.length);
  return `<main class="wrap tests" aria-label="Tests overview">${warning}<section class="hero" aria-label="Overview">${art}
  <div class="eyebrow">PERSONAL TEST BANK</div><h1>${esc(exam||'All exams')}</h1>
  <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
@@ -220,6 +222,7 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
  ${subjectChips}
  ${statusPills}
  ${ui.tab!=='mixed'&&list.length>=12?`<label class="catalog-search">${ic('search',17)}<input type="search" id="find-test" aria-label="Search ${searchMeta[0]}" placeholder="${searchMeta[1]}" autocomplete="off"><span id="match-count" aria-live="polite">${countLabel(ui.tab,list.length)}</span></label>`:''}</div>
+ <div class="catalog-heading"><h2>${sectionLabel}</h2><small id="section-count">${sectionCount}</small></div>
  <div id="list" class="test-cards">${size?content:emptyState}</div>
  <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
  </section></main>`;
