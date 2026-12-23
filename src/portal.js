@@ -43,13 +43,16 @@ export function header({page,exam,exams,dark,saved}){
  <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>${theme(dark)}</div></div></header>`;
 }
 
+const idKey=qs=>qs.map(q=>q.id).sort().join(',');
+const activeLabel=a=>a.paused?'Paused':a.deadline?'Timer running':'In progress';
 export function countLabel(tab,n){
  const word=tab==='full'?['paper','papers']:tab==='sectional'?['sectional','sectionals']:tab==='chapters'?['chapter','chapters']:['test','tests'];
  return n+' '+word[n===1?0:1];
 }
 // Question objects stay in the shared bank. Only a started test takes a snapshot.
-export function catalogue(qs,ui,exam){
+export function catalogue(qs,ui,exam,{done=[],live=[]}={}){
  if(ui.tab==='papers')ui.tab='full';
+ if(!['all','unattempted','paused','attempted'].includes(ui.status))ui.status='all';
  const years=[...new Set(qs.map(q=>paperMeta(q).year).filter(Boolean))].sort().reverse();
  if(!years.includes(ui.year))ui.year='';
  const counts=new Map();
@@ -57,6 +60,17 @@ export function catalogue(qs,ui,exam){
  if(ui.subject&&!counts.get(ui.subject))ui.subject='';
  const full=ui.tab==='full',sectional=ui.tab==='sectional',chapter=ui.tab==='chapters',mixed=ui.tab==='mixed';
  const pool=qs.filter(q=>(full||!ui.subject||subjectOf(q)===ui.subject)&&(!ui.year||paperMeta(q).year===ui.year));
+ const activeList=Array.isArray(live)?live:live?[live]:[];
+ const activeByKey=new Map();
+ for(const a of activeList){
+  const key=idKey(a.questions||[]),prev=activeByKey.get(key);
+  if(!prev||(a.started||0)>(prev.started||0))activeByKey.set(key,a);
+ }
+ const doneByKey=new Map();
+ for(const a of done){
+  const key=idKey(a.questions||[]),prev=doneByKey.get(key);
+  if(!prev||((a.completed||a.started||0)>(prev.completed||prev.started||0)))doneByKey.set(key,a);
+ }
  const groups=new Map();
  for(const q of pool){
   const {year,tier,date,shift}=paperMeta(q),kind=kinds(q),sub=subjectOf(q);
@@ -73,16 +87,25 @@ export function catalogue(qs,ui,exam){
   group.questions.push(q);
   if(subjects.includes(sub))group.coreSubjects.add(sub);
  }
- let list=[...groups.values()];
- if(full)list=list.filter(g=>subjects.every(s=>g.coreSubjects.has(s)));
- list.sort((a,b)=>a.sort.localeCompare(b.sort,'en',{numeric:true}));
+ let allList=[...groups.values()];
+ if(full)allList=allList.filter(g=>subjects.every(s=>g.coreSubjects.has(s)));
+ allList.sort((a,b)=>a.sort.localeCompare(b.sort,'en',{numeric:true}));
+ const statusCounts={all:allList.length,unattempted:0,paused:0,attempted:0};
+ for(const g of allList){
+  const key=idKey(g.questions);
+  g.live=activeByKey.get(key)||null;
+  g.last=doneByKey.get(key)||null;
+  g.status=g.live?'paused':g.last?'attempted':'unattempted';
+  statusCounts[g.status]++;
+ }
+ const list=!mixed&&ui.status!=='all'?allList.filter(g=>g.status===ui.status):allList;
  const selected=mixed?{title:(ui.subject||'All subjects')+' · Mixed',questions:pool}:list.find(row=>row.key===ui.pick)||list[0];
  ui.pick=selected?.key||'';
  const sizes=[5,10,15,20,25,50,100].filter(n=>n<pool.length).concat(pool.length);
  if(!sizes.includes(ui.count))ui.count=Math.min(25,pool.length);
  const size=mixed?ui.count:selected?.questions.length||0;
  if(!ui.minutes)ui.minutes=Math.min(360,Math.max(1,size));
- return {years,counts,pool,list,selected,size,sizes};
+ return {years,counts,pool,list,allList,statusCounts,selected,size,sizes};
 }
 export function mix(pool,count){
  const bySubject=new Map();
@@ -102,21 +125,26 @@ export function setup(ui,model){
  const {selected,size}=model;
  if(!size)return '';
  const exam=ui.mode==='exam';
+ const live=selected.live;
+ const resumeBlock=live?`<div class="resume-box gap"><small>${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${activeLabel(live)}</small>${button('Resume '+ic('arrow'),'resume:'+live.id,'wide primary')}</div><hr>`:'';
  return `<div class="between sheet-head"><h2>Test settings</h2>${close()}<span class="desk">${ic('settings',20)}</span></div>
  <div><h3>${esc(selected.title)}</h3><div class="sub">${quantity(size)} &nbsp; · &nbsp; ${marks(size,ui.gain)} marks</div></div><hr>
+ ${resumeBlock}
  <div><div class="label">Test mode</div><div class="seg">${['Exam','Practice'].map((m,i)=>button(ic(i?'pen':'clock',16)+m,'mode:'+m.toLowerCase(),exam===(i===0)?'on':'',`aria-pressed="${exam===(i===0)}"`)).join('')}</div>
  <small>${exam?'Timed test with answers after submission.':'Untimed with instant answer feedback.'}</small></div>
  ${exam?`<div class="between label">Duration<div class="step">${button('−','minutes:-1','','aria-label="Decrease minutes"')}<input id="minute" type="number" min="1" max="360" aria-label="Minutes" value="${ui.minutes}">min${button('+','minutes:1','','aria-label="Increase minutes"')}</div></div>`:''}
  <div class="between label scoring"><label>Correct <select id="gain" aria-label="Marks per correct answer">${[1,2,3,4].map(v=>option(v,'+'+v,ui.gain)).join('')}</select></label>
  <label>Wrong <select id="loss" aria-label="Penalty per wrong answer">${[0,.25,.5,1].map(v=>option(v,v?'−'+v:'0',ui.loss)).join('')}</select></label></div>
- ${button('Start test '+ic('arrow'),'begin','wide primary')}`;
+ ${live?button('Start new test '+ic('arrow'),'begin','wide plain'):button('Start test '+ic('arrow'),'begin','wide primary')}`;
 }
 export function dock(ui,model){
- return `<div><b>${esc(model.selected.title)}</b><small>${quantity(model.size)} · ${mode(ui)}</small></div>${button('Set up '+ic('arrow'),'show-sheet','primary')}`;
+ const stateHint=model.selected.live?activeLabel(model.selected.live):mode(ui);
+ return `<div><b>${esc(model.selected.title)}</b><small>${quantity(model.size)} · ${stateHint}</small></div>${button(model.selected.live?'Resume / Set up':'Set up '+ic('arrow'),'show-sheet','primary')}`;
 }
-const idKey=qs=>qs.map(q=>q.id).sort().join(',');
-export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
- const {list,years,pool,counts,sizes,size}=model;
+export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warning=''}){
+ const {list,years,pool,counts,statusCounts={all:list.length,unattempted:0,paused:0,attempted:0},sizes,size}=model;
+ const activeList=activeAttempts||(Array.isArray(live)?live:live?[live]:[]);
+ const banner=Array.isArray(live)?live[0]:live||activeList[0];
  const seen=new Set();
  for(const a of done)a.questions.forEach((q,i)=>{if(a.answers[i]!=null)seen.add(q.id);});
  const n=qs.filter(q=>seen.has(q.id)).length;
@@ -129,14 +157,18 @@ export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
  const content=ui.tab==='mixed'?`<div class="pad gap"><h2>Mixed test</h2><p>Randomly select from ${quantity(pool.length)}${ui.subject?'':' across the available subjects'}. Each question appears once at most.</p>
  <label class="between">Questions <select id="mixed-count" aria-label="Question count">${sizes.map(v=>option(v,v,ui.count)).join('')}</select></label></div>`:
  list.map((t,i)=>{
-  const last=scores.get(idKey(t.questions)),chosen=ui.pick===t.key;
+  const last=t.last||scores.get(idKey(t.questions)),chosen=ui.pick===t.key;
   const isDate=/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&!Number.isNaN(Date.parse(t.date));
   const badge=isDate?`<span>${esc(dateText(t.date).split(' ')[1])}</span>${Number(t.date.slice(-2))}`:ic(ui.tab==='chapters'?'book':'pen',21);
   const title=isDate?parts(!exam&&t.questions[0].exam,dateText(t.date,true)):t.title;
   const partial=t.questions[0].kind==='PYQ'&&ui.tab==='sectional'&&t.questions.length<25;
-  return button(`<span class="date">${badge}</span><span>${esc(title)}<small>${esc(parts(t.subtitle,partial&&'Partial',last&&scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' marks'))}</small></span><span class="qty">${t.questions.length} Qs</span><span class="radio"></span>`,'choose:'+i,'item '+(chosen?'on':''),`aria-pressed="${chosen}"`);
+  const statusTag=t.live?` <span class="attempt-status paused">${activeLabel(t.live)}</span>`:'';
+  return button(`<span class="date">${badge}</span><span>${esc(title)}${statusTag}<small>${esc(parts(t.subtitle,partial&&'Partial',last&&scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' marks'))}</small></span><span class="qty">${t.questions.length} Qs</span><span class="radio"></span>`,'choose:'+i,'item '+(chosen?'on':''),`aria-pressed="${chosen}"`);
  }).join('');
- const emptyState=ui.tab==='full'?`<div class="pad gap"><h3>No complete full-length papers</h3><p>Only shifts with all 4 subjects appear here. Try Sectional papers or choose another year.</p><div class="line">${ui.year?button('Clear year','clear-year'):''}${button('Browse Sectional','tab:sectional','plain')}</div></div>`:
+ const statusFilter=ui.status&&ui.status!=='all'?ui.status:'all';
+ const emptyStatusLabel=statusFilter==='unattempted'?'No unattempted tests':statusFilter==='paused'?'No paused tests':'No attempted tests';
+ const emptyState=statusFilter!=='all'&&statusCounts.all>0?`<div class="pad gap"><h3>${emptyStatusLabel}</h3><p>Switch back to All to see the rest of your tests in this view.</p><div class="line">${button('Show all','status:all','plain')}</div></div>`:
+ ui.tab==='full'?`<div class="pad gap"><h3>No complete full-length papers</h3><p>Only shifts with all 4 subjects appear here. Try Sectional papers or choose another year.</p><div class="line">${ui.year?button('Clear year','clear-year'):''}${button('Browse Sectional','tab:sectional','plain')}</div></div>`:
  `<div class="pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or add questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}</div></div>`;
  const options=['',...subjects,...extra];
  const subjectChips=ui.tab==='full'?'':`<div class="subject-chips" id="pyq-subject" role="group" aria-label="Subject filter">${options.map((s,k)=>{
@@ -145,14 +177,20 @@ export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
   const disabled=k>0&&total===0;
   return button(`<span>${esc(s||'All subjects')}</span><span class="chip-count">${total}</span>`,'subject:'+k,'subject-chip'+(active?' on':''),`aria-pressed="${active}"${disabled?' disabled':''}`);
  }).join('')}</div>`;
+ const statusOptions=[['all','All'],['unattempted','Unattempted'],['paused','Paused'],['attempted','Attempted']];
+ const statusPills=ui.tab==='mixed'?'':`<div class="status-pills" id="status-filter" role="group" aria-label="Attempt status filter">${statusOptions.map(([key,label])=>{
+  const active=statusFilter===key;
+  return button(`<span>${label}</span><span class="chip-count">${statusCounts[key]||0}</span>`,'status:'+key,'status-pill'+(active?' on':''),`aria-pressed="${active}"`);
+ }).join('')}</div>`;
  return `<main class="wrap tests" aria-label="Tests overview">${warning}<section class="hero" aria-label="Overview">${art}
  <div class="eyebrow">PERSONAL TEST BANK</div><h1>${esc(exam||'All exams')}</h1>
  <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
  <div class="coverage"><div class="track"><div style="width:${percent}%"></div></div><small>${n} of ${qs.length} attempted${n?` · <strong>${percent}%</strong>`:''}</small></div></section>
- ${live?`<div class="between notice"><div><b>${esc(live.title)}</b><small>${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${live.deadline?'Timer running':live.paused?'Paused':'In progress'}</small></div>${button('Resume '+ic('arrow'),'resume:'+live.id,'primary')}</div>`:''}
+ ${banner?`<div class="between notice"><div><b>${esc(banner.title)}</b><small>${banner.answers.filter(x=>x!=null).length} of ${banner.questions.length} answered · ${activeLabel(banner)}</small></div>${button('Resume '+ic('arrow'),'resume:'+banner.id,'primary')}</div>`:''}
  <div class="layout"><section aria-label="PYQ tests"><div class="catalog-tools"><div class="between catalog"><div class="tabs">${tabs.map(([key,label,icon])=>button(ic(icon)+label,'tab:'+key,ui.tab===key?'on':'',`aria-pressed="${ui.tab===key}"`)).join('')}</div>
  <select id="pyq-year" aria-label="Paper year" ${years.length?'':'hidden'}>${option('','All years',ui.year)}${years.map(y=>option(y,y,ui.year)).join('')}</select></div>
  ${subjectChips}
+ ${statusPills}
  ${ui.tab!=='mixed'&&list.length>=12?`<label class="catalog-search">${ic('search',17)}<input type="search" id="find-test" aria-label="Search ${searchMeta[0]}" placeholder="${searchMeta[1]}" autocomplete="off"><span id="match-count" aria-live="polite">${countLabel(ui.tab,list.length)}</span></label>`:''}</div>
  <div id="list" class="card list">${size?content:emptyState}</div>
  <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>

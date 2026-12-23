@@ -21,11 +21,13 @@ test('private app renders and completes a practice session',async()=>{
   location.hash='#shifts';win.hashchange();assert.match(element('#app').innerHTML,/PYQ tests/);
   location.hash='#custom';win.hashchange();assert.doesNotMatch(element('#app').innerHTML,/Custom test/);
   const click=async action=>handlers.click({target:{closest:()=>({dataset:{action}})}});
-  await click('tab:full');assert.match(element('#app').innerHTML,/Full-Length/);assert.doesNotMatch(element('#app').innerHTML,/id="pyq-subject"/);
-  await click('tab:sectional');assert.match(element('#app').innerHTML,/id="pyq-subject"/);assert.match(element('#app').innerHTML,/data-action="tab:sectional"[^>]*aria-pressed="true"/);
+  await click('tab:full');assert.match(element('#app').innerHTML,/Full-Length/);assert.doesNotMatch(element('#app').innerHTML,/id="pyq-subject"/);assert.match(element('#app').innerHTML,/id="status-filter"/);
+  await click('status:unattempted');assert.match(element('#app').innerHTML,/data-action="status:unattempted"[^>]*aria-pressed="true"/);
+  await click('status:all');assert.match(element('#app').innerHTML,/data-action="status:all"[^>]*aria-pressed="true"/);
+  await click('tab:sectional');assert.match(element('#app').innerHTML,/id="pyq-subject".*id="status-filter"/s);assert.match(element('#app').innerHTML,/data-action="tab:sectional"[^>]*aria-pressed="true"/);
   await click('subject:1');assert.match(element('#app').innerHTML,/data-action="subject:1"[^>]*aria-pressed="true"/);
-  await click('tab:chapters');assert.match(element('#app').innerHTML,/id="pyq-subject"/);
-  await click('tab:mixed');assert.match(element('#app').innerHTML,/id="pyq-subject"/);
+  await click('tab:chapters');assert.match(element('#app').innerHTML,/id="pyq-subject".*id="status-filter"/s);
+  await click('tab:mixed');assert.match(element('#app').innerHTML,/id="pyq-subject"/);assert.doesNotMatch(element('#app').innerHTML,/id="status-filter"/);
   await click('tab:full');
   await click('group:shift:0:practice');assert.match(element('#overlay').innerHTML,/Test settings/);
   const NativeFormData=globalThis.FormData;

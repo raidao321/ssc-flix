@@ -88,6 +88,17 @@ button svg{pointer-events:none}
 .subject-chip.on .chip-count{color:var(--green)}
 @media(hover:hover){.subject-chip:hover:enabled:not(.on){border-color:var(--green);background:var(--hover)}}
 .subject-chip:disabled{opacity:.48;cursor:default}
+.status-pills{display:flex;align-items:center;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+.status-pills::-webkit-scrollbar{display:none}
+.status-pill{flex:none;min-height:34px;padding:5px 13px;border-radius:999px;border:1px solid transparent;background:var(--soft);color:var(--muted);font-size:13px;font-weight:600;gap:6px;white-space:nowrap}
+.status-pill .chip-count{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.status-pill.on{border-color:color-mix(in srgb,var(--green) 40%,transparent);background:var(--selected);color:var(--green)}
+.status-pill.on .chip-count{color:var(--green)}
+@media(hover:hover){.status-pill:hover:enabled:not(.on){border-color:var(--line);color:var(--ink)}}
+.item .attempt-status{margin-left:8px;vertical-align:middle}
+.attempt-status.paused{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 30%,transparent);background:color-mix(in srgb,var(--purple) 10%,var(--paper))}
+.resume-box{gap:8px}
+.resume-box small{color:var(--muted)}
 .catalog-search{margin-top:10px;display:flex;align-items:center;gap:9px;color:var(--muted);padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
 .catalog-search:focus-within{outline:2px solid var(--green)}
 .catalog-search input{min-width:0;width:100%;outline:0;padding:8px 0;cursor:text;border:none;font-weight:400;font-size:14px}

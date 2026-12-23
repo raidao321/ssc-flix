@@ -72,4 +72,47 @@ test('portal Full-Length requires all 4 subjects and ignores subject filter; Sec
  assert.equal(countLabel('sectional',4),'4 sectionals');
  assert.equal(countLabel('chapters',2),'2 chapters');
 });
+test('status filter pills classify Paused over Attempted, show counts, place correctly per tab, and render Resume in settings',()=>{
+ const base=(id,date,shift,subject)=>({id,exam:'SSC CGL',kind:'PYQ',year:'2025',tier:'Tier I',date,shift,subject,chapter:'General',prompt:'Q'+id,options:['a','b','c','d'],correct:0});
+ const shift=(tag,date,s)=>['Maths','Reasoning','English','General Awareness'].map((sub,i)=>base(tag+i,date,s,sub));
+ const s1=shift('a','2025-09-10','1');
+ const s2=shift('b','2025-09-11','1');
+ const s3=shift('c','2025-09-12','1');
+ const qs=[...s1,...s2,...s3];
+ const live1={id:'live-1',title:'S1',questions:s1,answers:[0,null,null,null],mode:'exam',status:'active',paused:true,started:20,positive:2,negative:0.5};
+ const live2={id:'live-2',title:'S2',questions:s2,answers:[1,null,null,null],mode:'exam',status:'active',paused:true,started:30,positive:2,negative:0.5};
+ const done1={id:'done-1',title:'S1 done',questions:s1,answers:[0,0,0,0],mode:'exam',status:'completed',started:1,completed:10,positive:2,negative:0.5};
+ const ui={tab:'full',status:'all',pick:'',year:'',subject:'',mode:'exam',minutes:0,count:25,gain:2,loss:0.5};
+ const model=catalogue(qs,ui,'SSC CGL',{done:[done1],live:[live2,live1]});
+ assert.deepEqual(model.statusCounts,{all:3,unattempted:1,paused:2,attempted:0});
+ const fullHtml=testsPage({qs,done:[done1],live:live2,activeAttempts:[live2,live1],ui,model,exam:'SSC CGL',saved:true});
+ assert.match(fullHtml,/tabs.*id="status-filter"/s);
+ assert.doesNotMatch(fullHtml,/id="pyq-subject"/);
+ assert.match(fullHtml,/All<\/span><span class="chip-count">3<\/span>/);
+ assert.match(fullHtml,/Unattempted<\/span><span class="chip-count">1<\/span>/);
+ assert.match(fullHtml,/Paused<\/span><span class="chip-count">2<\/span>/);
+ assert.match(fullHtml,/Attempted<\/span><span class="chip-count">0<\/span>/);
+ assert.match(fullHtml,/attempt-status paused">Paused<\/span>/);
+ assert.match(fullHtml,/data-action="resume:live-1"/);
+ assert.match(fullHtml,/Start new test/);
+ const uiAttempted={...ui,status:'attempted',pick:''};
+ const attModel=catalogue(qs,uiAttempted,'SSC CGL',{done:[done1],live:[live2,live1]});
+ assert.equal(attModel.list.length,0);
+ const attHtml=testsPage({qs,done:[done1],live:live2,activeAttempts:[live2,live1],ui:uiAttempted,model:attModel,exam:'SSC CGL',saved:true});
+ assert.match(attHtml,/No attempted tests/);
+ assert.match(attHtml,/Show all/);
+ const uiSec={...ui,tab:'sectional',status:'all',subject:'Maths',pick:''};
+ const secModel=catalogue(qs,uiSec,'SSC CGL',{done:[done1],live:[live2,live1]});
+ const secHtml=testsPage({qs,done:[done1],live:live2,activeAttempts:[live2,live1],ui:uiSec,model:secModel,exam:'SSC CGL',saved:true});
+ assert.match(secHtml,/id="pyq-subject".*id="status-filter"/s);
+ const uiCh={...ui,tab:'chapters',status:'all',subject:'Maths',pick:''};
+ const chModel=catalogue(qs,uiCh,'SSC CGL',{done:[done1],live:[live2,live1]});
+ const chHtml=testsPage({qs,done:[done1],live:live2,activeAttempts:[live2,live1],ui:uiCh,model:chModel,exam:'SSC CGL',saved:true});
+ assert.match(chHtml,/id="pyq-subject".*id="status-filter"/s);
+ const uiMix={...ui,tab:'mixed',status:'all',subject:'Maths',pick:''};
+ const mixModel=catalogue(qs,uiMix,'SSC CGL',{done:[done1],live:[live2,live1]});
+ const mixHtml=testsPage({qs,done:[done1],live:live2,activeAttempts:[live2,live1],ui:uiMix,model:mixModel,exam:'SSC CGL',saved:true});
+ assert.doesNotMatch(mixHtml,/id="status-filter"/);
+});
+
 
