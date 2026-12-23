@@ -29,6 +29,9 @@ test('private app renders and completes a practice session',async()=>{
   await click('tab:chapters');assert.match(element('#app').innerHTML,/id="pyq-subject".*id="status-filter"/s);
   await click('tab:mixed');assert.match(element('#app').innerHTML,/id="pyq-subject"/);assert.doesNotMatch(element('#app').innerHTML,/id="status-filter"/);
   await click('tab:full');
+  assert.doesNotMatch(element('#app').innerHTML,/class="[^"]*setup\b/);
+  await click('start-card:0');assert.match(element('#overlay').innerHTML,/Test settings/);
+  await click('close');
   await click('group:shift:0:practice');assert.match(element('#overlay').innerHTML,/Test settings/);
   const NativeFormData=globalThis.FormData;
   globalThis.FormData=class{constructor(){this.data=new Map(Object.entries({title:'Sample',mode:'practice',minutes:'30',positive:'2',negative:'.5',sectionMinutes:'0'}));}get(k){return this.data.get(k);}has(k){return this.data.has(k);}};

@@ -3,8 +3,8 @@ import {stamp,escapeHTML as esc,signature,validateImport,groupQuestions,makeAtte
 import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=29';
-import * as portal from './portal.js?v=29';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=30';
+import * as portal from './portal.js?v=30';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -250,9 +250,11 @@ function filterTests(input){
   n++;
  }
  document.querySelector('#match-count').textContent=portal.countLabel(ui.tab,n);
- for(const el of [list,document.querySelector('.setup'),document.querySelector('#mobile')])el.hidden=n===0;
- document.querySelector('#no-test').hidden=n>0;
- if(n&&!selectedVisible)selectTest(first);
+ list.hidden=n===0;
+ const noTest=document.querySelector('#no-test');if(noTest)noTest.hidden=n>0;
+ const setupEl=document.querySelector('.setup');if(setupEl)setupEl.hidden=n===0;
+ const mobEl=document.querySelector('#mobile');if(mobEl)mobEl.hidden=n===0;
+ if(n&&!selectedVisible&&setupEl)selectTest(first);
 }
 function changeCatalogue(tab,keepStatus=false){
  const top=document.querySelector('.catalog-tools')?.getBoundingClientRect?.().top;
@@ -495,8 +497,8 @@ function configure(qs,title,mode,defaults={}){
  <div class="form-grid"><label class="field"><span>Total minutes</span><input name="minutes" type="number" min="1" max="1440" value="${defaults.minutes||30}" required></label>
  <label class="field"><span>Minutes per subject</span><input name="sectionMinutes" type="number" min="0" max="1440" value="0" required></label></div>
  <p class="muted">Set minutes per subject to 0 to use total time. Pause before leaving to stop the timer.</p></div>
- <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="2" required></label>
- <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="0.5" required></label></div>
+ <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="${defaults.positive??2}" required></label>
+ <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="${defaults.negative??0.5}" required></label></div>
  <details><summary>Test instructions</summary><p class="muted">Choose one option per question. Save &amp; next moves forward. Mark for review flags a question. Clear response removes your answer. Blank questions carry no penalty. Timed sections lock when their time expires. Check the current exam pattern before using a preset.</p></details>
  <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
  <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
@@ -654,6 +656,20 @@ document.addEventListener('click',async e=>{
   const input=document.querySelector('#find-test');input.value='';filterTests(input);input.focus();break;
  }
  case 'choose':selectTest(Number(args[0]));break;
+ case 'start-card':{
+  const row=model?.list[Number(args[0])];
+  if(!row?.questions?.length)break;
+  const minutes=Math.min(360,Math.max(1,row.questions.length));
+  configure(row.questions,row.title,ui.mode||'exam',{minutes,positive:ui.gain,negative:ui.loss});
+  break;
+ }
+ case 'start-mixed':{
+  if(!model?.pool?.length)break;
+  const qs=portal.mix(model.pool,ui.count);
+  const minutes=Math.min(360,Math.max(1,qs.length));
+  configure(qs,model.selected?.title||'Mixed test',ui.mode||'exam',{minutes,positive:ui.gain,negative:ui.loss});
+  break;
+ }
  case 'mode':ui.mode=args[0];refreshSetup();break;
  case 'minutes':setMinutes(ui.minutes+Number(args[0]));break;
  case 'begin':{
@@ -752,8 +768,8 @@ document.addEventListener('change',async e=>{
   if(['assessment','review','solutions'].includes(route))go('tests');else render();
   return;
  }
- if(t.id==='pyq-year'){ui.year=t.value;changeCatalogue(ui.tab);return;}
- if(t.id==='mixed-count'){ui.count=Number(t.value);ui.minutes=Math.min(360,ui.count);model.size=ui.count;refreshSetup();return;}
+ if(t.id==='pyq-year'){ui.year=t.value;changeCatalogue(ui.tab,true);return;}
+ if(t.id==='mixed-count'){ui.count=Number(t.value);ui.minutes=Math.min(360,ui.count);render();return;}
  if(t.id==='minute'){setMinutes(t.value);return;}
  if(t.id==='gain'||t.id==='loss'){
   ui[t.id]=Number(t.value);

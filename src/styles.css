@@ -99,6 +99,23 @@ button svg{pointer-events:none}
 .attempt-status.paused{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 30%,transparent);background:color-mix(in srgb,var(--purple) 10%,var(--paper))}
 .resume-box{gap:8px}
 .resume-box small{color:var(--muted)}
+.catalogue-single{min-width:0}
+.test-cards{display:grid;gap:12px}
+.test-card{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 22px;border-radius:14px;transition:border-color .14s,box-shadow .14s}
+@media(hover:hover){.test-card:hover{border-color:color-mix(in srgb,var(--green) 45%,var(--line))}}
+.card-body{min-width:0;flex:1;display:grid;gap:8px}
+.card-title-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.test-card h3{font-size:17px;line-height:1.35;color:var(--ink);font-weight:700;letter-spacing:-.02em}
+.card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.card-meta>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.card-meta .partial-tag{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:1px 7px}
+.card-lang{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;font-weight:600;color:var(--green)}
+.card-lang .card-note{font-weight:500;color:var(--muted)}
+.card-actions{display:flex;align-items:center;gap:9px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.card-actions .cta{min-width:126px;min-height:42px;padding:9px 20px;border-radius:10px;font-size:14px;font-weight:650;white-space:nowrap}
+.card-actions .cta-secondary{min-height:42px;padding:9px 16px;border-radius:10px;font-size:14px;font-weight:600;white-space:nowrap}
+.mixed-inline{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink);margin-top:4px}
+.mixed-inline select{min-height:36px;padding:5px 10px;font-size:13.5px}
 .catalog-search{margin-top:10px;display:flex;align-items:center;gap:9px;color:var(--muted);padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
 .catalog-search:focus-within{outline:2px solid var(--green)}
 .catalog-search input{min-width:0;width:100%;outline:0;padding:8px 0;cursor:text;border:none;font-weight:400;font-size:14px}
@@ -305,6 +322,11 @@ table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}th,td{p
  .catalog-search span{font-size:11px}
  .card{border-radius:14px}.pad{padding:17px}
  .item{font-size:14px;gap:9px;padding:11px 12px}.item small{font-size:12px}
+ .test-card{flex-direction:column;align-items:stretch;gap:14px;padding:16px}
+ .test-card h3{font-size:15.5px}
+ .card-meta{gap:5px 13px;font-size:12.5px}
+ .card-actions{justify-content:stretch}
+ .card-actions button{flex:1;min-width:0}
  .qty{font-size:12px}.date{width:38px;height:43px;font-size:16px}
  .radio{width:17px;height:17px}.caption{font-size:12px}
  .notice{flex-wrap:wrap;gap:9px;margin-bottom:12px;padding:12px}

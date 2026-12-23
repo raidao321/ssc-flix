@@ -20,6 +20,9 @@ Object.assign(paths,{
  trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
- shrink:'M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4'
+ shrink:'M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4',
+ doc:'M7 3h8l4 4v14H7z M14 3v5h5 M10 12h6 M10 16h6',
+ help:'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20 M9.3 9.3a2.8 2.8 0 0 1 5.4.9c0 1.8-2.7 2.2-2.7 3.8 M12 17.5h.01',
+ lang:'M4 5h8 M8 3v2 M6 5c0 4 2.5 7 6 9 M11 5c-1 4-3.5 7-7 9 M13 19l3.5-9 3.5 9 M14.2 16h4.6'
 });
 export {ic,logo,art};

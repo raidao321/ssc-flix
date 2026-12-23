@@ -2,7 +2,7 @@ import {renderMathText} from './math.js?v=26';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
-import {ic,logo,art} from './visuals.js?v=14';
+import {ic,logo,art} from './visuals.js?v=15';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -141,6 +141,27 @@ export function dock(ui,model){
  const stateHint=model.selected.live?activeLabel(model.selected.live):mode(ui);
  return `<div><b>${esc(model.selected.title)}</b><small>${quantity(model.size)} · ${stateHint}</small></div>${button(model.selected.live?'Resume / Set up':'Set up '+ic('arrow'),'show-sheet','primary')}`;
 }
+const languagesOf=qs=>qs.some(q=>q.hi)?'English, Hindi':'English';
+const cardStats=(qs,gain=2)=>{
+ const count=qs.length;
+ return {count,mins:Math.min(360,Math.max(1,count)),totalMarks:marks(count,gain)};
+};
+function formatCardTitle(t,tab){
+ const first=t.questions[0]||{};
+ const {year,tier,date,shift}=paperMeta(first);
+ const shiftName=shiftLabel(shift);
+ const sub=subjectOf(first);
+ const kind=kinds(first);
+ if(tab==='chapters')return parts(first.exam,first.chapter||'Unclassified',sub);
+ if(kind==='Practice')return parts(first.exam,tab==='sectional'?sub:'','Practice set');
+ const head=[first.exam,year,tier].filter(Boolean).join(' ');
+ const prefix=tab==='sectional'&&sub?(head?head+' - '+sub:sub):head||t.title;
+ if(date){
+  const held=parts(dateText(date),shiftName);
+  return prefix+(held?' (Held On: '+held+')':'');
+ }
+ return parts(prefix,shiftName)||t.title;
+}
 export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warning=''}){
  const {list,years,pool,counts,statusCounts={all:list.length,unattempted:0,paused:0,attempted:0},sizes,size}=model;
  const activeList=activeAttempts||(Array.isArray(live)?live:live?[live]:[]);
@@ -154,22 +175,29 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
  const extra=[...counts.keys()].filter(s=>!subjects.includes(s));
  const tabs=[['full','Full-Length','date'],['sectional','Sectional','grid'],['chapters','Chapters','book'],['mixed','Mixed','mix']];
  const searchMeta=ui.tab==='full'?['full-length papers','Find a date or shift']:ui.tab==='sectional'?['sectional papers','Find a date, shift or subject']:['chapters','Find a chapter'];
- const content=ui.tab==='mixed'?`<div class="pad gap"><h2>Mixed test</h2><p>Randomly select from ${quantity(pool.length)}${ui.subject?'':' across the available subjects'}. Each question appears once at most.</p>
- <label class="between">Questions <select id="mixed-count" aria-label="Question count">${sizes.map(v=>option(v,v,ui.count)).join('')}</select></label></div>`:
+ const gain=ui.gain??2;
+ const renderStats=({count,mins,totalMarks},partial=false)=>`<div class="card-meta"><span>${ic('clock',15)}${mins} ${mins===1?'Min':'Mins'}</span><span>${ic('doc',15)}${totalMarks} Marks</span><span>${ic('help',15)}${count} ${count===1?'Question':'Questions'}</span>${partial?'<span class="partial-tag">Partial</span>':''}</div>`;
+ const mixedStats=cardStats(pool.slice(0,ui.count),gain);
+ const mixedCard=`<article class="card test-card mixed-card"><div class="card-body"><h3>${esc((ui.subject||'All subjects')+' · Mixed test')}</h3>${renderStats(mixedStats)}<div class="card-lang">${ic('lang',15)}<span>${languagesOf(pool)}</span><span class="card-note">Randomly sampled from ${quantity(pool.length)} without replacement</span></div><label class="mixed-inline"><span>Questions</span><select id="mixed-count" aria-label="Question count">${sizes.map(v=>option(v,v,ui.count)).join('')}</select></label></div><div class="card-actions">${button('Start Now','start-mixed','primary cta')}</div></article>`;
+ const content=ui.tab==='mixed'?mixedCard:
  list.map((t,i)=>{
-  const last=t.last||scores.get(idKey(t.questions)),chosen=ui.pick===t.key;
-  const isDate=/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&!Number.isNaN(Date.parse(t.date));
-  const badge=isDate?`<span>${esc(dateText(t.date).split(' ')[1])}</span>${Number(t.date.slice(-2))}`:ic(ui.tab==='chapters'?'book':'pen',21);
-  const title=isDate?parts(!exam&&t.questions[0].exam,dateText(t.date,true)):t.title;
+  const last=t.last||scores.get(idKey(t.questions));
+  const title=formatCardTitle(t,ui.tab);
   const partial=t.questions[0].kind==='PYQ'&&ui.tab==='sectional'&&t.questions.length<25;
-  const statusTag=t.live?` <span class="attempt-status paused">${activeLabel(t.live)}</span>`:'';
-  return button(`<span class="date">${badge}</span><span>${esc(title)}${statusTag}<small>${esc(parts(t.subtitle,partial&&'Partial',last&&scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' marks'))}</small></span><span class="qty">${t.questions.length} Qs</span><span class="radio"></span>`,'choose:'+i,'item '+(chosen?'on':''),`aria-pressed="${chosen}"`);
+  const stats=cardStats(t.questions,gain);
+  const langs=languagesOf(t.questions);
+  const badge=t.live?`<span class="attempt-status paused">${activeLabel(t.live)}</span>`:last?`<span class="attempt-status completed">Attempted</span>`:'';
+  const note=t.live?`${t.live.answers.filter(x=>x!=null).length}/${t.live.questions.length} answered`:last?`Score: ${scoreAttempt(last).score}/${marks(last.questions.length,last.positive)} marks`:'';
+  const actions=t.live?`${button('Resume','resume:'+t.live.id,'primary cta')}${button('Reattempt','start-card:'+i,'plain cta-secondary')}`:
+   last?`${button('View Result','review:'+last.id,'primary cta')}${button('Reattempt','start-card:'+i,'plain cta-secondary')}`:
+   button('Start Now','start-card:'+i,'primary cta');
+  return `<article class="card test-card" data-card="${i}"><div class="card-body"><div class="card-title-row"><h3>${esc(title)}</h3>${badge}</div>${renderStats(stats,partial)}<div class="card-lang">${ic('lang',15)}<span>${langs}</span>${note?`<span class="card-note">· ${esc(note)}</span>`:''}</div></div><div class="card-actions">${actions}</div></article>`;
  }).join('');
  const statusFilter=ui.status&&ui.status!=='all'?ui.status:'all';
  const emptyStatusLabel=statusFilter==='unattempted'?'No unattempted tests':statusFilter==='paused'?'No paused tests':'No attempted tests';
- const emptyState=statusFilter!=='all'&&statusCounts.all>0?`<div class="pad gap"><h3>${emptyStatusLabel}</h3><p>Switch back to All to see the rest of your tests in this view.</p><div class="line">${button('Show all','status:all','plain')}</div></div>`:
- ui.tab==='full'?`<div class="pad gap"><h3>No complete full-length papers</h3><p>Only shifts with all 4 subjects appear here. Try Sectional papers or choose another year.</p><div class="line">${ui.year?button('Clear year','clear-year'):''}${button('Browse Sectional','tab:sectional','plain')}</div></div>`:
- `<div class="pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or add questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}</div></div>`;
+ const emptyState=statusFilter!=='all'&&statusCounts.all>0?`<div class="card pad gap"><h3>${emptyStatusLabel}</h3><p>Switch back to All to see the rest of your tests in this view.</p><div class="line">${button('Show all','status:all','plain')}</div></div>`:
+ ui.tab==='full'?`<div class="card pad gap"><h3>No complete full-length papers</h3><p>Only shifts with all 4 subjects appear here. Try Sectional papers or choose another year.</p><div class="line">${ui.year?button('Clear year','clear-year'):''}${button('Browse Sectional','tab:sectional','plain')}</div></div>`:
+ `<div class="card pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or add questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}</div></div>`;
  const options=['',...subjects,...extra];
  const subjectChips=ui.tab==='full'?'':`<div class="subject-chips" id="pyq-subject" role="group" aria-label="Subject filter">${options.map((s,k)=>{
   const total=k?counts.get(s)||0:qs.length;
@@ -187,16 +215,14 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
  <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
  <div class="coverage"><div class="track"><div style="width:${percent}%"></div></div><small>${n} of ${qs.length} attempted${n?` · <strong>${percent}%</strong>`:''}</small></div></section>
  ${banner?`<div class="between notice"><div><b>${esc(banner.title)}</b><small>${banner.answers.filter(x=>x!=null).length} of ${banner.questions.length} answered · ${activeLabel(banner)}</small></div>${button('Resume '+ic('arrow'),'resume:'+banner.id,'primary')}</div>`:''}
- <div class="layout"><section aria-label="PYQ tests"><div class="catalog-tools"><div class="between catalog"><div class="tabs">${tabs.map(([key,label,icon])=>button(ic(icon)+label,'tab:'+key,ui.tab===key?'on':'',`aria-pressed="${ui.tab===key}"`)).join('')}</div>
+ <section class="catalogue-single" aria-label="PYQ tests"><div class="catalog-tools"><div class="between catalog"><div class="tabs">${tabs.map(([key,label,icon])=>button(ic(icon)+label,'tab:'+key,ui.tab===key?'on':'',`aria-pressed="${ui.tab===key}"`)).join('')}</div>
  <select id="pyq-year" aria-label="Paper year" ${years.length?'':'hidden'}>${option('','All years',ui.year)}${years.map(y=>option(y,y,ui.year)).join('')}</select></div>
  ${subjectChips}
  ${statusPills}
  ${ui.tab!=='mixed'&&list.length>=12?`<label class="catalog-search">${ic('search',17)}<input type="search" id="find-test" aria-label="Search ${searchMeta[0]}" placeholder="${searchMeta[1]}" autocomplete="off"><span id="match-count" aria-live="polite">${countLabel(ui.tab,list.length)}</span></label>`:''}</div>
- <div id="list" class="card list">${size?content:emptyState}</div>
+ <div id="list" class="test-cards">${size?content:emptyState}</div>
  <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
- </section>
- ${size?`<aside class="panel card pad setup" aria-label="Test settings">${setup(ui,model)}</aside>`:''}</div>
- ${size?`<div class="dock between mob" id="mobile">${dock(ui,model)}</div>`:''}</main>`;
+ </section></main>`;
 }
 
 export const elapsed=a=>(a.times||[]).reduce((sum,t)=>sum+t,0);
