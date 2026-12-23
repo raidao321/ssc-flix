@@ -8,8 +8,12 @@ test('header renders avatar button and dropdown menu items next to theme button'
   page:'tests',exam:'SSC CGL',exams:['SSC CGL'],dark:false,saved:true,
   user:{name:'Rohan Sharma',email:'rohan@example.com',avatar:''},profileOpen:false
  });
- assert.match(html,/class="brand"[\s\S]*Testbank<\/div>\s*<select id="target-exam"/);
- assert.match(html,/id="target-exam"[\s\S]*<nav aria-label="Main">/);
+ const headerPart=html.split('</header>')[0];
+ assert.match(headerPart,/data-action="nav-menu"[\s\S]*class="brand brand-mark"[\s\S]*<select id="target-exam"/);
+ assert.doesNotMatch(headerPart,/>Testbank</);
+ assert.match(headerPart,/id="target-exam"[\s\S]*<nav aria-label="Main">/);
+ assert.match(html,/class="nav-backdrop" data-action="close-nav" hidden/);
+ assert.match(html,/id="nav-drawer"[^>]*aria-hidden="true"[\s\S]*Home[\s\S]*Tests[\s\S]*History[\s\S]*Workspace/);
  assert.doesNotMatch(html,/data-sync|Synced|Sync pending/);
  assert.match(html,/class="row tools"><button[^>]*data-action="theme"[\s\S]*class="profile-menu-wrap"[\s\S]*data-action="profile-menu"/);
  assert.match(html,/<span>R<\/span>/);
@@ -46,6 +50,7 @@ test('profile menu, profile page, password actions and help page work end to end
    innerHTML:'',textContent:'',hidden:false,disabled:false,
    classList:{add(){},remove(){},toggle(){}},
    setAttribute(k,v){attrs.set(id+':'+k,v);},
+   removeAttribute(k){attrs.delete(id+':'+k);},
    querySelector(){return {focus(){},disabled:false,textContent:''};}
   });
   return elements.get(id);
@@ -75,6 +80,20 @@ test('profile menu, profile page, password actions and help page work end to end
   assert.equal(element('#profile-dropdown').hidden,false);
   await handlers.click({target:{closest:()=>null}});
   assert.equal(element('#profile-dropdown').hidden,true);
+
+  // Open mobile nav drawer, close with Escape, reopen and close via backdrop
+  await click('nav-menu');
+  assert.equal(element('.nav-backdrop').hidden,false);
+  assert.equal(attrs.get('[data-action="nav-menu"]:aria-expanded'),'true');
+  assert.equal(attrs.get('#nav-drawer:aria-hidden'),'false');
+  handlers.keydown({key:'Escape'});
+  assert.equal(element('.nav-backdrop').hidden,true);
+  assert.equal(attrs.get('[data-action="nav-menu"]:aria-expanded'),'false');
+  assert.equal(attrs.get('#nav-drawer:aria-hidden'),'true');
+  await click('nav-menu');
+  assert.equal(element('.nav-backdrop').hidden,false);
+  await click('close-nav');
+  assert.equal(element('.nav-backdrop').hidden,true);
 
   // Navigate to #profile
   location.hash='#profile';win.hashchange();

@@ -3,7 +3,7 @@ import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
 import {examKey} from './scope.js';
-import {ic,logo,art} from './visuals.js?v=17';
+import {ic,logo,logoMark,art} from './visuals.js?v=18';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -49,8 +49,9 @@ export function avatarInner(user){
  return src?`<img src="${esc(src)}" alt="">`:`<span>${esc(profileInitial(user))}</span>`;
 }
 const close=()=>button(ic('close'),'hide-sheet','flat mob','aria-label="Close panel"');
-export function header({page,exam,exams,dark,saved,user=null,profileOpen=false}){
+export function header({page,exam,exams,dark,saved,user=null,profileOpen=false,navOpen=false}){
  const history=['history','review'].includes(page);
+ const workspaceActive=!history&&page!=='tests'&&page!=='home';
  const name=profileName(user);
  const email=user?.email||'';
  const profileMenu=user?`<div class="profile-menu-wrap">${button(avatarInner(user),'profile-menu','avatar-btn',`aria-haspopup="menu" aria-expanded="${Boolean(profileOpen)}" aria-label="Account menu" title="${esc(name)}"`)}
@@ -63,15 +64,24 @@ export function header({page,exam,exams,dark,saved,user=null,profileOpen=false})
  <hr>
  <button type="button" class="menu-item danger" role="menuitem" data-action="signout">${ic('logout',16)}<span>Sign out</span></button>
  </div></div>`:'';
- return `<header><div class="wrap between mainnav"><div class="row brandbar">${logo}
+ const drawer=`<div class="nav-backdrop" data-action="close-nav" ${navOpen?'':'hidden'}></div>
+ <aside class="nav-drawer${navOpen?' open':''}" id="nav-drawer" aria-label="Navigation menu" aria-hidden="${!navOpen}" ${navOpen?'':'inert'}>
+ <div class="nav-drawer-head">${logo}${button(ic('close',20),'close-nav','icon-btn','aria-label="Close menu"')}</div>
+ <nav class="nav-drawer-links" aria-label="Mobile">
+ ${button(ic('home',19)+'<span>Home</span>','go:home',page==='home'?'on':'',page==='home'?'aria-current="page"':'')}
+ ${button(ic('tests',19)+'<span>Tests</span>','go:tests',page==='tests'?'on':'',page==='tests'?'aria-current="page"':'')}
+ ${button(ic('history',19)+'<span>History</span>','go:history',history?'on':'',history?'aria-current="page"':'')}
+ ${button(ic('settings',19)+'<span>Workspace</span>','workspace',workspaceActive?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
+ </nav></aside>`;
+ return `<header><div class="wrap between mainnav"><div class="row brandbar">${button(ic('menu',20),'nav-menu','icon-btn menu-btn mob',`aria-controls="nav-drawer" aria-expanded="${Boolean(navOpen)}" aria-label="Open menu"`)}${logoMark}
  <select id="target-exam" aria-label="Target exam">${option('','All exams',exam)}${exams.map(e=>option(e,e,exam)).join('')}</select>
  <nav aria-label="Main">
  ${button(ic('home')+'Home','go:home',page==='home'?'on':'')}
  ${button(ic('tests')+'Tests','go:tests',page==='tests'?'on':'')}
  ${button(ic('history')+'History','go:history',history?'on':'')}
- ${button(ic('settings',19)+'<span>Workspace</span>','workspace',!history&&page!=='tests'&&page!=='home'?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
+ ${button(ic('settings',19)+'<span>Workspace</span>','workspace',workspaceActive?'on':'','aria-label="Workspace menu" title="Question Management, progress and settings"')}
  </nav></div>
- <div class="row tools">${theme(dark)}${profileMenu}</div></div></header>`;
+ <div class="row tools">${theme(dark)}${profileMenu}</div></div></header>${drawer}`;
 }
 
 const idKey=qs=>qs.map(q=>q.id).sort().join(',');

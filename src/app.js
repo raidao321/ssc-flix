@@ -4,8 +4,8 @@ import {buildFullTest} from './catalog.js';
 import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=34';
-import * as portal from './portal.js?v=34';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=35';
+import * as portal from './portal.js?v=35';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -72,7 +72,7 @@ let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
 let historyFilter='all',historyPage=0;
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
-let route='',modal=null,profileOpen=false,filters={search:'',exam:'',subject:'',chapter:'',year:''};
+let route='',modal=null,profileOpen=false,navOpen=false,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
 let model,featured=[],showAllExams=false,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
 const ui={tab:'full',status:'all',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
@@ -238,6 +238,23 @@ function closeProfileMenu(){
  syncProfileMenu();
  return true;
 }
+function syncNavDrawer(){
+ const btnEl=document.querySelector('[data-action="nav-menu"]');
+ const drawerEl=document.querySelector('#nav-drawer');
+ const backEl=document.querySelector('.nav-backdrop');
+ btnEl?.setAttribute?.('aria-expanded',String(navOpen));
+ drawerEl?.classList?.toggle('open',navOpen);
+ drawerEl?.setAttribute?.('aria-hidden',String(!navOpen));
+ if(drawerEl){if(navOpen)drawerEl.removeAttribute?.('inert');else drawerEl.setAttribute?.('inert','');}
+ if(backEl)backEl.hidden=!navOpen;
+ document.body.classList?.toggle('nav-open',navOpen);
+}
+function closeNavDrawer(){
+ if(!navOpen)return false;
+ navOpen=false;
+ syncNavDrawer();
+ return true;
+}
 function resizeAvatar(file){
  return new Promise((resolve,reject)=>{
   const reader=new FileReader();
@@ -263,7 +280,7 @@ function resizeAvatar(file){
  });
 }
 function top(){
- return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user:profileUser(),profileOpen});
+ return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user:profileUser(),profileOpen,navOpen});
 }
 function homeLanding(){
  const qs=questions(),completed=done(),activeList=liveAttempts();
@@ -542,6 +559,7 @@ function render(){
   for(const id of managedSelection)if(!available.has(id))managedSelection.delete(id);
  }
  document.body.classList.remove('sheet-open');
+ document.body.classList.toggle('nav-open',navOpen);
  const [path,id]=location.hash.slice(1).split('/');
  activeId=id||null;
  const aliases={bank:'management',dashboard:'tests',pyqs:'tests',chapters:'tests',full:'tests',sectional:'tests',shifts:'tests',custom:'tests'};
@@ -599,7 +617,7 @@ function render(){
  beginTiming();
 }
 function go(r){
- closeProfileMenu();closeModal();hideSheet();
+ closeNavDrawer();closeProfileMenu();closeModal();hideSheet();
  if(location.hash==='#'+r){render();window.scrollTo(0,0);}
  else location.hash=r;
 }
@@ -752,7 +770,9 @@ document.addEventListener('click',async e=>{
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
- case 'profile-menu':profileOpen=!profileOpen;syncProfileMenu();break;
+ case 'nav-menu':closeProfileMenu();navOpen=!navOpen;syncNavDrawer();break;
+ case 'close-nav':closeNavDrawer();break;
+ case 'profile-menu':closeNavDrawer();profileOpen=!profileOpen;syncProfileMenu();break;
  case 'retry-images':render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
@@ -761,7 +781,7 @@ document.addEventListener('click',async e=>{
  case 'reset-bank':resetBank();render();break;
  case 'theme':setPref('theme',dark()?'light':'dark');applyTheme();updateThemeButton();break;
  case 'go':go(args[0]);break;
- case 'workspace':closeProfileMenu();workspace();break;
+ case 'workspace':closeNavDrawer();closeProfileMenu();workspace();break;
  case 'close':if(!modal?.locked)closeModal();break;
  case 'show-sheet':showSheet();break;
  case 'hide-sheet':hideSheet();break;
@@ -1022,7 +1042,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(route==='assessment'||route==='solutions')render();
 });
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(profileOpen){closeProfileMenu();document.querySelector('[data-action="profile-menu"]')?.focus?.();}else if(modal){if(!modal.locked)closeModal();}else hideSheet();return;}
+ if(e.key==='Escape'){if(navOpen){closeNavDrawer();document.querySelector('[data-action="nav-menu"]')?.focus?.();}else if(profileOpen){closeProfileMenu();document.querySelector('[data-action="profile-menu"]')?.focus?.();}else if(modal){if(!modal.locked)closeModal();}else hideSheet();return;}
  const sheet=document.querySelector('.sheet');
  const panel=modal?overlay:sheet;
  if(panel&&e.key==='Tab'){
