@@ -4,8 +4,8 @@ import {buildFullTest} from './catalog.js';
 import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=39';
-import * as portal from './portal.js?v=39';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=40';
+import * as portal from './portal.js?v=40';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}

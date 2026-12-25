@@ -341,16 +341,13 @@ export function homePage({exam,allQs,qs,done=[],allDone=null,ui,prog,showAllExam
  const workspaceDone=Array.isArray(allDone)?allDone:done;
  const totalAnswered=workspaceDone.reduce((n,a)=>n+(a.answers||[]).filter(v=>v!=null).length,0);
  const activeKey=examKey(exam);
- const examCards=visibleExams.length?visibleExams.map((item,idx)=>{
+ const examCards=visibleExams.length?visibleExams.map(item=>{
   const active=activeKey&&activeKey===item.key;
   const pLabel=item.paperCount+(item.paperCount===1?' paper':' papers');
   const qLabel=item.questions+(item.questions===1?' question':' questions');
   const metaLine=item.tiers?`${item.desc} · ${item.tiers}`:item.desc;
   return `<article class="exam-card${active?' active':''}">
-  <div class="exam-card-id">
-   <span class="exam-icon tone-${idx%4}">${ic(item.icon,19)}</span>
-   <div class="exam-card-title"><h3>${esc(item.name)}</h3>${active?'<span class="exam-selected-tag">Selected</span>':''}</div>
-  </div>
+  <div class="exam-card-title"><h3>${esc(item.name)}</h3>${active?'<span class="exam-selected-tag">Selected</span>':''}</div>
   ${button('Explore '+ic('arrow',14),'pick-exam:'+item.name,'exam-explore')}
   <div class="exam-card-meta"><span>${pLabel}</span><span aria-hidden="true">·</span><span>${qLabel}</span></div>
   <p class="exam-desc">${esc(metaLine)}</p>
@@ -365,7 +362,7 @@ export function homePage({exam,allQs,qs,done=[],allDone=null,ui,prog,showAllExam
     <h1>${esc(heroHeading(exams))}</h1>
     <p>Practice previous-year papers, sectional drills and topic chapters with realistic timers, saved progress and weak-area insights.</p>
     <div class="home-ctas">
-     ${button('Explore Exams '+ic('arrow',15),'explore-all-exams','primary')}
+     ${button('Explore Exams '+ic('arrow',15),'scroll-exams','primary')}
      ${button('Attempt a Free Mock','attempt-free-mock','hero-outline')}
     </div>
     <div class="home-checks">

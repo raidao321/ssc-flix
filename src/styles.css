@@ -587,23 +587,17 @@ body:has(.home-page)>#app>header{background:color-mix(in srgb,var(--home-surface
 
 .exam-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:16px}
 .home-empty{grid-column:1/-1;background:var(--home-surface);border-color:var(--home-border);box-shadow:var(--home-shadow)}
-.exam-card{padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;align-items:start;column-gap:12px;row-gap:6px;border-radius:14px;background:var(--home-surface);border:1px solid var(--home-border);box-shadow:var(--home-shadow);transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;min-width:0}
+.exam-card{padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;align-items:start;column-gap:14px;row-gap:7px;border-radius:14px;background:var(--home-surface);border:1px solid var(--home-border);box-shadow:var(--home-shadow);transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;min-width:0}
 @media(hover:hover){.exam-card:hover{border-color:var(--home-border-strong);box-shadow:var(--home-shadow-hover);transform:translateY(-1px)}}
 .exam-card.active{border-color:color-mix(in srgb,var(--green) 58%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--green) 22%,transparent),var(--home-shadow)}
-.exam-card-id{grid-column:1;grid-row:1;display:flex;align-items:center;gap:12px;min-width:0;margin-bottom:6px}
-.exam-icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none}
-.exam-icon.tone-0{background:#dff4ec;color:#056856}
-.exam-icon.tone-1{background:#e4efff;color:#1e5699}
-.exam-icon.tone-2{background:#eee8ff;color:#5c38ad}
-.exam-icon.tone-3{background:#fef1d6;color:#8c4c06}
-.exam-card-title{min-width:0;flex:1;display:grid;gap:1px}
-.exam-card-title h3{font-size:16.5px;line-height:1.25;font-weight:700;letter-spacing:-.015em;color:var(--home-ink);white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.exam-card-title{grid-column:1;grid-row:1;min-width:0;display:grid;gap:2px}
+.exam-card-title h3{font-size:17px;line-height:1.25;font-weight:700;letter-spacing:-.016em;color:var(--home-ink);white-space:normal;overflow:visible;overflow-wrap:anywhere}
 .exam-selected-tag{font-size:11.5px;font-weight:600;color:var(--green)}
-.exam-explore{grid-column:2;grid-row:1;align-self:center;margin-bottom:6px;border:0;background:transparent;padding:4px 0;min-height:28px;color:var(--green);font-size:13.5px;font-weight:600;gap:4px;white-space:nowrap;box-shadow:none}
+.exam-explore{grid-column:2;grid-row:1;align-self:start;border:0;background:transparent;padding:2px 0;min-height:24px;color:var(--green);font-size:13.5px;font-weight:600;gap:4px;white-space:nowrap;box-shadow:none}
 @media(hover:hover){.exam-explore:hover{background:transparent;text-decoration:underline;text-underline-offset:3px}}
-.exam-card-meta{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;color:var(--home-ink);font-variant-numeric:tabular-nums}
+.exam-card-meta{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13.5px;font-weight:600;color:var(--home-ink);font-variant-numeric:tabular-nums;margin-top:2px}
 .exam-card-meta span[aria-hidden]{color:var(--home-muted);font-weight:400}
-.exam-desc{grid-column:1/-1;grid-row:3;font-size:13px;line-height:1.46;color:var(--home-muted)}
+.exam-desc{grid-column:1/-1;grid-row:3;font-size:13px;line-height:1.48;color:var(--home-muted)}
 
 .faq-stack{overflow:hidden;border-radius:14px;background:var(--home-surface);border:1px solid var(--home-border);box-shadow:var(--home-shadow)}
 .faq-item{border-bottom:1px solid var(--home-border)}
@@ -639,10 +633,6 @@ body:has(.home-page)>#app>header{background:color-mix(in srgb,var(--home-surface
 .footer-bottom small{color:var(--home-muted)}
 
 .dark .home-hero h1{letter-spacing:-.018em}
-.dark .exam-icon.tone-0{background:#123c34;color:#5ee8c5}
-.dark .exam-icon.tone-1{background:#152e4a;color:#7cbdff}
-.dark .exam-icon.tone-2{background:#261f44;color:#c4b0ff}
-.dark .exam-icon.tone-3{background:#392a11;color:#ffc960}
 .dark .faq-item[open] summary{background:color-mix(in srgb,var(--home-ink) 4%,transparent)}
 
 @media(max-width:1030px){
@@ -663,13 +653,11 @@ body:has(.home-page)>#app>header{background:color-mix(in srgb,var(--home-surface
  .home-section-head .sub{font-size:13px}
  .exam-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .exam-card{padding:14px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;row-gap:5px;border-radius:12px}
- .exam-card-id{grid-column:1;grid-row:1;gap:9px;margin-bottom:4px}
- .exam-icon{width:34px;height:34px;border-radius:9px}
- .exam-icon svg{width:17px;height:17px}
- .exam-card-title h3{font-size:14.5px;line-height:1.25}
- .exam-card-meta{grid-column:1;grid-row:2;font-size:12px;gap:4px}
- .exam-desc{grid-column:1;grid-row:3;font-size:12px;line-height:1.4}
- .exam-explore{grid-column:1;grid-row:4;justify-self:start;margin:6px 0 0;padding:0;min-height:24px;font-size:12.5px}
+ .exam-card-title{grid-column:1;grid-row:1}
+ .exam-card-title h3{font-size:15px;line-height:1.25}
+ .exam-card-meta{grid-column:1;grid-row:2;font-size:12px;gap:4px;margin-top:0}
+ .exam-desc{grid-column:1;grid-row:3;font-size:12px;line-height:1.42}
+ .exam-explore{grid-column:1;grid-row:4;justify-self:start;margin:8px 0 0;padding:0;min-height:24px;font-size:12.5px}
  .faq-item summary{padding:15px 16px;font-size:14px;gap:12px}
  .faq-item p{padding:0 16px 16px;font-size:13.5px}
  .home-stats{padding:32px 0;gap:12px}

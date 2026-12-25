@@ -26,22 +26,22 @@ test('homePage renders editorial hero, 3-col exam cards, FAQ, live stats, and 4-
  });
  // Hero without Your Preparation card, with Explore Exams primary and Attempt a Free Mock outlined
  assert.match(html,/Mock Tests for SSC Exams/);
- assert.match(html,/class="primary" data-action="explore-all-exams"[^>]*>Explore Exams /);
+ assert.match(html,/class="primary" data-action="scroll-exams"[^>]*>Explore Exams /);
  assert.match(html,/class="hero-outline" data-action="attempt-free-mock"[^>]*>Attempt a Free Mock</);
  assert.doesNotMatch(html,/EXAM WORKSPACE|Choose an exam|Browse Tests|Your Preparation|prep-card|prep-scope|prep-badge|home-hero-grid/);
  assert.match(html,/2 papers/);
  assert.match(html,/Detailed solutions/);
  assert.match(html,/English \+ Hindi/);
- // Exam cards contain only real exams present in bank with natural-case tiers & clean grid structure
+ // Exam cards contain only real exams present in bank with pure typographic layout (no icons)
  assert.match(html,/Choose your exam/);
  assert.match(html,/SSC CGL/);
  assert.match(html,/SSC GD/);
  assert.match(html,/Combined Graduate Level · Tier I · Tier II/);
- assert.match(html,/class="exam-card-id"/);
+ assert.match(html,/class="exam-card-title"/);
  assert.match(html,/Explore /);
  assert.match(html,/1 paper/);
  assert.match(html,/4 questions/);
- assert.doesNotMatch(html,/SSC MTS|SSC CHSL|exam-series|exam-card-foot|TIER I/);
+ assert.doesNotMatch(html,/SSC MTS|SSC CHSL|exam-series|exam-card-foot|exam-icon|exam-card-id|TIER I/);
  // Full-bleed stats & footer bands
  assert.match(html,/class="home-stats-band"/);
  assert.match(html,/class="site-footer-band"/);
@@ -97,12 +97,19 @@ test('Home navigation, exam card selection, footer exam and tab links work end t
   const appHtml=()=>element('#app').innerHTML;
   const click=async action=>handlers.click({target:{closest:sel=>sel==='.profile-menu-wrap'?null:{dataset:{action}}}});
   // Default route is Home with Home nav active, no Your Preparation card, Explore Exams & Attempt a Free Mock visible
+  let scrolledExams=false;
+  element('#home-exams').scrollIntoView=()=>{scrolledExams=true;};
   assert.match(appHtml(),/class="on"[^>]*data-action="go:home"/);
-  assert.doesNotMatch(appHtml(),/Your Preparation|Featured Tests|Newly Added Tests/);
-  assert.match(appHtml(),/Explore Exams/);
+  assert.doesNotMatch(appHtml(),/Your Preparation|Featured Tests|Newly Added Tests|exam-icon/);
+  assert.match(appHtml(),/data-action="scroll-exams"[^>]*>Explore Exams /);
   assert.match(appHtml(),/Attempt a Free Mock/);
   assert.match(appHtml(),/Frequently asked questions/);
   assert.match(appHtml(),/papers in bank/);
+
+  // Clicking Explore Exams scrolls smoothly down to #home-exams without leaving Home
+  await click('scroll-exams');
+  assert.equal(scrolledExams,true);
+  assert.equal(location.hash,'');
 
   // Clicking Attempt a Free Mock opens the quick setup modal for the first available full-length paper
   await click('attempt-free-mock');
