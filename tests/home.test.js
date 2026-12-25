@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as portal from '../src/portal.js';
-import {demoQuestions} from '../src/core.js';
 
 function makePaper(exam,year,date,shift){
  return ['Maths','Reasoning','English','General Awareness'].map((subject,i)=>({
@@ -12,7 +11,7 @@ function makePaper(exam,year,date,shift){
  }));
 }
 
-test('homePage renders real exam cards, real preparation metrics, real featured tests, and footer without fake labels',()=>{
+test('homePage renders editorial hero, 3-col exam cards, FAQ, live stats, and 4-col footer without test cards or fake labels',()=>{
  const cgl=makePaper('SSC CGL','2025','2025-09-10','Shift 1');
  const gd=makePaper('SSC GD','2025','2025-02-04','Shift 1');
  const allQs=[...cgl,...gd];
@@ -22,40 +21,58 @@ test('homePage renders real exam cards, real preparation metrics, real featured 
   questions:cgl,answers:[0,1,0,null]
  }];
  const ui={tab:'full',status:'all',year:'',subject:'',gain:2,loss:0.5};
- const featured=portal.featuredTests(allQs,ui,'',{done,live:[]});
- assert.equal(featured.length,4);
- assert.equal(featured[0].kindLabel,'full');
- assert.equal(featured[1].kindLabel,'full');
- assert.equal(featured[2].kindLabel,'sectional');
  const html=portal.homePage({
-  exam:'',allQs,qs:allQs,done,live:[],ui,prog:{streak:3},featured,showAllExams:false
+  exam:'',allQs,qs:allQs,done,allDone:done,ui,prog:{streak:3},showAllExams:false
  });
  // Hero & Your Preparation real metrics
- assert.match(html,/Prepare Smarter\./);
+ assert.match(html,/Mock Tests for SSC Exams/);
+ assert.match(html,/Browse Tests/);
+ assert.doesNotMatch(html,/EXAM WORKSPACE|Choose an exam/);
+ assert.match(html,/2 papers/);
+ assert.match(html,/Detailed solutions/);
+ assert.match(html,/English \+ Hindi/);
  assert.match(html,/Your Preparation/);
+ assert.match(html,/class="prep-scope"/);
+ assert.doesNotMatch(html,/class="prep-badge"/);
  assert.match(html,/38%/); // 3 of 8 unique questions attempted
  assert.match(html,/<b>1<\/b><small>Tests<\/small>/);
  assert.match(html,/<b>67%<\/b><small>Accuracy<\/small>/); // 2 correct / 3 answered
  assert.match(html,/<b>3d<\/b><small>Streak<\/small>/);
- // Exam cards contain only real exams present in bank
+ // Exam cards contain only real exams present in bank with natural-case tiers & clean grid structure
+ assert.match(html,/Choose your exam/);
  assert.match(html,/SSC CGL/);
  assert.match(html,/SSC GD/);
- assert.doesNotMatch(html,/SSC MTS|SSC CHSL/);
- // Zero fake marketing badges or ranks
- assert.doesNotMatch(html,/\bFREE\b|\bPREMIUM\b|\bRANK\b|\bK attempts\b/i);
+ assert.match(html,/Combined Graduate Level · Tier I · Tier II/);
+ assert.match(html,/class="exam-card-id"/);
+ assert.match(html,/Explore /);
+ assert.match(html,/1 paper/);
+ assert.match(html,/4 questions/);
+ assert.doesNotMatch(html,/SSC MTS|SSC CHSL|exam-series|exam-card-foot|TIER I/);
+ // Full-bleed stats & footer bands
+ assert.match(html,/class="home-stats-band"/);
+ assert.match(html,/class="site-footer-band"/);
+ // No Featured Tests or Newly Added Tests section on Home
+ assert.doesNotMatch(html,/Featured Tests|Newly Added Tests|featured-grid/);
+ // Zero fake marketing badges, third-party names or ranks
+ assert.doesNotMatch(html,/\bFREE\b|\bPREMIUM\b|\bRANK\b|\bK attempts\b|MockTestZone|no login/i);
  assert.doesNotMatch(html,/#\d{1,5}(?![0-9a-f])/i);
- // Featured cards show EN / HI and real button actions
- assert.match(html,/EN \/ HI/);
- assert.match(html,/View Result/);
- assert.match(html,/Start Test/);
- // Footer Product & Support links
- assert.match(html,/Product/);
+ // FAQ accordion
+ assert.match(html,/Frequently asked questions/);
+ assert.match(html,/class="faq-item"/);
+ assert.match(html,/Can I pause a test and resume it later\?/);
+ // Centered live 3-stat strip
+ assert.match(html,/<b>2<\/b><span>papers in bank<\/span>/);
+ assert.match(html,/<b>1<\/b><span>test completed<\/span>/);
+ assert.match(html,/<b>3<\/b><span>questions answered<\/span>/);
+ // Footer Platform, Exams & Support columns
+ assert.match(html,/Platform/);
+ assert.match(html,/<h4>Exams<\/h4>/);
  assert.match(html,/Support/);
  assert.match(html,/Help &amp; Support/);
  assert.match(html,/Mistake Notebook/);
 });
 
-test('Home navigation, exam card selection, featured modal, and footer tab links work end to end',async()=>{
+test('Home navigation, exam card selection, footer exam and tab links work end to end',async()=>{
  const cgl=makePaper('SSC CGL','2025','2025-09-10','Shift 1');
  const gd=makePaper('SSC GD','2025','2025-02-04','Shift 1');
  const questions=[...cgl,...gd];
@@ -72,7 +89,7 @@ test('Home navigation, exam card selection, featured modal, and footer tab links
  };
  const handlers={},win={},store=new Map(),elements=new Map();
  function element(id){
-  if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',hidden:false,classList:{add(){},remove(){},toggle(){}},setAttribute(){},querySelector(){return {focus(){}};}});
+  if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',hidden:false,classList:{add(){},remove(){},toggle(){}},setAttribute(){},removeAttribute(){},querySelector(){return {focus(){}};}});
   return elements.get(id);
  }
  globalThis.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
@@ -84,17 +101,14 @@ test('Home navigation, exam card selection, featured modal, and footer tab links
   await import('../src/app.js?home-test');
   const appHtml=()=>element('#app').innerHTML;
   const click=async action=>handlers.click({target:{closest:sel=>sel==='.profile-menu-wrap'?null:{dataset:{action}}}});
-  // Default route is Home with Home nav active
+  // Default route is Home with Home nav active, no test cards, FAQ and live stats visible
   assert.match(appHtml(),/class="on"[^>]*data-action="go:home"/);
   assert.match(appHtml(),/Your Preparation/);
-  assert.match(appHtml(),/Featured Tests/);
+  assert.match(appHtml(),/Frequently asked questions/);
+  assert.match(appHtml(),/papers in bank/);
+  assert.doesNotMatch(appHtml(),/Featured Tests|Newly Added Tests/);
 
-  // Clicking Start Test on featured card opens Test settings modal
-  await click('start-featured:0');
-  assert.match(element('#overlay').innerHTML,/Test settings/);
-  await click('close');
-
-  // Clicking Explore Exam on SSC GD scopes globally and opens Tests
+  // Clicking Explore on SSC GD scopes globally and opens Tests
   await click('pick-exam:SSC GD');win.hashchange();
   assert.equal(JSON.parse(store.get('testbank.preferences.owner-home')).targetExam,'SSC GD');
   assert.equal(location.hash,'#tests');
@@ -107,10 +121,11 @@ test('Home navigation, exam card selection, featured modal, and footer tab links
   assert.equal(location.hash,'#tests');
   assert.match(appHtml(),/data-action="tab:sectional"[^>]*aria-pressed="true"/);
 
-  // Scoped exam with zero matching questions renders clean Home empty state
+  // Scoped exam with zero matching questions still shows exam cards, FAQ and live workspace stats
   await handlers.change({target:{id:'target-exam',value:'SSC MTS'}});
   location.hash='#home';win.hashchange();
-  assert.match(appHtml(),/No tests available for SSC MTS/);
-  assert.match(appHtml(),/Show All Exams/);
+  assert.match(appHtml(),/Choose your exam/);
+  assert.match(appHtml(),/SSC CGL/);
+  assert.match(appHtml(),/<b>2<\/b><span>papers in bank<\/span>/);
  }finally{globalThis.setInterval=interval;}
 });

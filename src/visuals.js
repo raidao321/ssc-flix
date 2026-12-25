@@ -31,6 +31,7 @@ Object.assign(paths,{
  key:'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
  home:'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z',
  chevron:'M9 6l6 6-6 6',
- menu:'M4 6h16M4 12h16M4 18h16'
+ menu:'M4 6h16M4 12h16M4 18h16',
+ layers:'M12 3 3 8l9 5 9-5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5'
 });
 export {ic,logo,logoMark,art};

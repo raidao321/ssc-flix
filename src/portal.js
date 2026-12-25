@@ -3,7 +3,7 @@ import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
 import {examKey} from './scope.js';
-import {ic,logo,logoMark,art} from './visuals.js?v=18';
+import {ic,logo,logoMark,art} from './visuals.js?v=19';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -270,12 +270,12 @@ export function testsPage({qs,done,live,activeAttempts,ui,model,exam,saved,warni
 }
 
 const examCatalogMeta={
- 'ssc cgl':{desc:'Combined Graduate Level',tiers:'TIER I · TIER II',icon:'target',order:1},
- 'ssc chsl':{desc:'Combined Higher Secondary Level',tiers:'TIER I · TIER II',icon:'book',order:2},
- 'ssc mts':{desc:'Multi-Tasking Staff',tiers:'PAPER I',icon:'shield',order:3},
+ 'ssc cgl':{desc:'Combined Graduate Level',tiers:'Tier I · Tier II',icon:'target',order:1},
+ 'ssc chsl':{desc:'Combined Higher Secondary Level',tiers:'Tier I · Tier II',icon:'book',order:2},
+ 'ssc mts':{desc:'Multi-Tasking Staff',tiers:'Paper I',icon:'shield',order:3},
  'ssc gd':{desc:'General Duty Constable',tiers:'CBT',icon:'check',order:4},
- 'ssc cpo':{desc:'Central Police Organisation',tiers:'PAPER I · PAPER II',icon:'flag',order:5},
- 'ssc selection post':{desc:'Phase Examination',tiers:'MATRIC · INTER · GRAD',icon:'grid',order:6}
+ 'ssc cpo':{desc:'Central Police Organisation',tiers:'Paper I · Paper II',icon:'flag',order:5},
+ 'ssc selection post':{desc:'Phase Examination',tiers:'Matric · Inter · Grad',icon:'grid',order:6}
 };
 export function examSummaries(allQs){
  const map=new Map();
@@ -314,10 +314,32 @@ export function featuredTests(qs,ui,exam,{done=[],live=[]}={}){
  }
  return out;
 }
-export function homePage({exam,allQs,qs,done=[],live=[],ui,prog,featured,showAllExams=false}){
+const homeFaqs=[
+ ['How do I start a mock test on Testbank?','Pick your target exam above or open the Tests tab to browse Full-Length, Sectional, Chapter and Shift papers. Choose timed exam or practice mode in the quick settings dialog to begin.'],
+ ['Can I pause a test and resume it later?','Yes. Every active attempt saves automatically as you answer and switch questions. You can resume any paused or in-progress test from the Tests tab or History whenever you return.'],
+ ['Are questions available in English and Hindi?','Papers that include Hindi translations support instant English/Hindi switching inside the test runner and answer review. English-only papers remain clearly readable in English.'],
+ ['How do I switch between different exams?','Use the exam selector beside the logo in the top header, or click Explore on any exam card on this page. All pages—Tests, History and Progress—scope to the exam you select.'],
+ ['Will I see explanations and track weak topics after submitting?','Yes. After submitting any test, you get score breakdowns, accuracy by subject and chapter, full question-by-question review with saved solutions, and a Mistake Notebook for targeted revision.'],
+ ['How are my tests and progress saved?','Your attempts, preferences, bookmarks and question bank stay saved in your private synced workspace. Check live sync status any time under Profile or Preferences.'],
+ ['Can I add or edit my own questions in the bank?','Open Workspace in the navigation menu to access Question Management. You can import papers, update labels, organize chapters and remove duplicate or unwanted questions.'],
+ ['Does Testbank work offline and on mobile phones?','Yes. Install Testbank to your home screen for quick app-like access. On phones, navigation lives cleanly in the top-left menu drawer while your test runner adapts for comfortable thumb control.']
+];
+function heroHeading(exams){
+ if(!exams.length)return 'Mock Tests for Your Exams';
+ if(exams.length===1)return `Mock Tests for ${exams[0].name}`;
+ const allSsc=exams.every(e=>/^SSC\b/i.test(e.name));
+ if(allSsc)return 'Mock Tests for SSC Exams';
+ const names=exams.slice(0,3).map(e=>e.name);
+ if(names.length===2)return `Mock Tests for ${names[0]} & ${names[1]}`;
+ return `Mock Tests for ${names.slice(0,-1).join(', ')} & ${names.at(-1)}`;
+}
+export function homePage({exam,allQs,qs,done=[],allDone=null,ui,prog,showAllExams=false}){
  const exams=examSummaries(allQs);
- const visibleExams=showAllExams?exams:exams.slice(0,4);
- const gain=ui.gain??2;
+ const visibleExams=showAllExams?exams:exams.slice(0,6);
+ const totalPapers=exams.reduce((n,e)=>n+e.paperCount,0);
+ const hasHindi=allQs.some(q=>!q.deleted&&q.hi);
+ const workspaceDone=Array.isArray(allDone)?allDone:done;
+ const totalAnswered=workspaceDone.reduce((n,a)=>n+(a.answers||[]).filter(v=>v!=null).length,0);
  const seen=new Set();
  let totalCorrect=0,totalWrong=0,scoreSum=0,maxSum=0;
  const bySub=new Map(subjects.map(s=>[s,{correct:0,wrong:0}]));
@@ -346,96 +368,99 @@ export function homePage({exam,allQs,qs,done=[],live=[],ui,prog,featured,showAll
  }).join('');
  const examCards=visibleExams.length?visibleExams.map((item,idx)=>{
   const active=activeKey&&activeKey===item.key;
-  const pLabel=item.paperCount+(item.paperCount===1?' Paper':' Papers');
-  const qLabel=item.questions+(item.questions===1?' Ques':' Ques');
-  return `<article class="card exam-card${active?' active':''}"><div class="exam-card-top"><span class="exam-icon tone-${idx%4}">${ic(item.icon,20)}</span>${active?'<span class="attempt-status completed">Selected</span>':''}</div>
-  <h3>${esc(item.name)}</h3><p class="exam-desc">${esc(item.desc)}</p>${item.tiers?`<small class="exam-tier">${esc(item.tiers)}</small>`:''}
-  <div class="exam-pills"><span>${pLabel}</span><span>${qLabel}</span></div>
-  ${button('Explore Exam '+ic('chevron',15),'pick-exam:'+item.name,'exam-link')}</article>`;
+  const pLabel=item.paperCount+(item.paperCount===1?' paper':' papers');
+  const qLabel=item.questions+(item.questions===1?' question':' questions');
+  const metaLine=item.tiers?`${item.desc} · ${item.tiers}`:item.desc;
+  return `<article class="exam-card${active?' active':''}">
+  <div class="exam-card-id">
+   <span class="exam-icon tone-${idx%4}">${ic(item.icon,19)}</span>
+   <div class="exam-card-title"><h3>${esc(item.name)}</h3>${active?'<span class="exam-selected-tag">Selected</span>':''}</div>
+  </div>
+  ${button('Explore '+ic('arrow',14),'pick-exam:'+item.name,'exam-explore')}
+  <div class="exam-card-meta"><span>${pLabel}</span><span aria-hidden="true">·</span><span>${qLabel}</span></div>
+  <p class="exam-desc">${esc(metaLine)}</p>
+  </article>`;
  }).join(''):`<div class="card pad gap home-empty"><h3>No exams in your bank yet</h3><p>Add questions in Question Management to populate your exam dashboard.</p><div class="line">${button('Open Question Management','go:management','primary')}</div></div>`;
- const featuredCards=featured.length?featured.map((t,i)=>{
-  const stats=cardStats(t.questions,gain);
-  const title=formatCardTitle(t,t.kindLabel||'full');
-  const langTag=t.questions.some(q=>q.hi)?'EN / HI':'EN';
-  const statusCls=t.live?'paused':t.last?'completed':'';
-  const statusLabel=t.live?activeLabel(t.live):t.last?'Attempted':'Unattempted';
-  const metaNote=t.live?`${t.live.answers.filter(x=>x!=null).length}/${t.live.questions.length} done`:t.last?`${scoreAttempt(t.last).score}/${marks(t.last.questions.length,t.last.positive)}`:'';
-  const action=t.live?button('Resume '+ic('arrow',15),'resume:'+t.live.id,'primary wide-sm'):
-   t.last?button('View Result '+ic('arrow',15),'review:'+t.last.id,'plain wide-sm'):
-   button('Start Test '+ic('arrow',15),'start-featured:'+i,'plain wide-sm');
-  return `<article class="card featured-card"><div class="between featured-top"><span class="attempt-status ${statusCls}">${statusLabel}</span>${metaNote?`<small>${esc(metaNote)}</small>`:''}</div>
-  <h3>${esc(title)}</h3>
-  <div class="featured-meta"><span>${stats.count} Ques</span><span>${stats.totalMarks} Marks</span><span>${stats.mins} ${stats.mins===1?'Min':'Mins'}</span><span>${langTag}</span></div>
-  ${action}</article>`;
- }).join(''):`<div class="card pad gap home-empty"><h3>No tests available for ${esc(exam||'this view')}</h3><p>Switch to another exam or add questions in Question Management to start practicing.</p><div class="line">${exam?button('Show All Exams','explore-all-exams','plain'):''}${button('Question Management','go:management','primary')}</div></div>`;
- const startHeroAction=featured.length?'start-featured:0':'go:tests';
- return `<main class="wrap home-page" aria-label="Home overview">
- <section class="home-hero" aria-label="Welcome and preparation summary">
-  <div class="home-hero-grid">
-   <div class="home-hero-copy">
-    <span class="home-eyebrow">SSC EXAM PREPARATION</span>
-    <h1>Prepare Smarter.<br>Score Higher in SSC Exams.</h1>
-    <p>Practice SSC previous-year papers, sectional drills and topic chapters with realistic timers and detailed performance insights.</p>
-    <div class="home-ctas">
-     ${button('Explore Exams '+ic('chevron',16),'scroll-exams','primary')}
-     ${button('Start a Test',''+startHeroAction,'hero-secondary')}
+ const footerExamLinks=exams.length?exams.slice(0,6).map(e=>`<button type="button" data-action="pick-exam:${esc(e.name)}">${esc(e.name)}</button>`).join(''):`<button type="button" data-action="explore-all-exams">Browse Tests</button>`;
+ const faqItems=homeFaqs.map(([q,a])=>`<details class="faq-item"><summary><span>${esc(q)}</span><span class="faq-plus" aria-hidden="true"></span></summary><p>${esc(a)}</p></details>`).join('');
+ return `<main class="home-page" aria-label="Home overview">
+ <div class="wrap home-main">
+  <section class="home-hero" aria-label="Welcome and preparation summary">
+   <div class="home-hero-grid">
+    <div class="home-hero-copy">
+     <h1>${esc(heroHeading(exams))}</h1>
+     <p>Practice previous-year papers, sectional drills and topic chapters with realistic timers, saved progress and weak-area insights.</p>
+     <div class="home-ctas">
+      ${button('Browse Tests '+ic('arrow',15),'explore-all-exams','primary')}
+     </div>
+     <div class="home-checks">
+      <span>${ic('check',15)}${totalPapers.toLocaleString('en-IN')} ${totalPapers===1?'paper':'papers'}</span>
+      <span>${ic('check',15)}Detailed solutions</span>
+      <span>${ic('check',15)}${hasHindi?'English + Hindi':'Timed exam mode'}</span>
+     </div>
     </div>
-    <div class="home-checks">
-     <span>${ic('check',16)}Real Exam Pattern</span>
-     <span>${ic('check',16)}English + Hindi</span>
-     <span>${ic('check',16)}Detailed Solutions</span>
-     <span>${ic('check',16)}Progress Analytics</span>
+    <div class="prep-card">
+     <div class="between prep-head"><h3>Your Preparation</h3><span class="prep-scope">${esc(exam||'All exams')}</span></div>
+     <div class="prep-row prep-overall"><div class="between"><span>Overall Progress</span><b>${overallPct}%</b></div><div class="prep-bar"><i style="width:${overallPct}%"></i></div></div>
+     <div class="prep-subjects">${subjectRows}</div>
+     <div class="prep-stats">
+      <div><b>${done.length}</b><small>Tests</small></div>
+      <div><b>${avgScorePct==null?'—':avgScorePct+'%'}</b><small>Avg Score</small></div>
+      <div><b>${overallAcc==null?'—':overallAcc+'%'}</b><small>Accuracy</small></div>
+      <div><b>${prog?.streak||0}d</b><small>Streak</small></div>
+     </div>
     </div>
    </div>
-   <div class="card prep-card">
-    <div class="between prep-head"><h3>Your Preparation</h3><span class="prep-badge">${esc(exam||'All exams')}</span></div>
-    <div class="prep-row prep-overall"><div class="between"><span>Overall Progress</span><b>${overallPct}%</b></div><div class="prep-bar"><i style="width:${overallPct}%"></i></div></div>
-    <div class="prep-subjects">${subjectRows}</div>
-    <hr>
-    <div class="prep-stats">
-     <div><b>${done.length}</b><small>Tests</small></div>
-     <div><b>${avgScorePct==null?'—':avgScorePct+'%'}</b><small>Avg Score</small></div>
-     <div><b>${overallAcc==null?'—':overallAcc+'%'}</b><small>Accuracy</small></div>
-     <div><b>${prog?.streak||0}d</b><small>Streak</small></div>
-    </div>
+  </section>
+
+  <section id="home-exams" class="home-section" aria-label="Choose your exam">
+   <div class="between home-section-head">
+    <div><h2>Choose your exam</h2><p class="sub">Pick an exam to open its papers, sectionals and chapters.</p></div>
+    ${exams.length>6?button((showAllExams?'Show fewer':'View all exams')+' '+ic('chevron',15),'home-toggle-exams','plain'):''}
    </div>
+   <div class="exam-grid">${examCards}</div>
+  </section>
+
+  <section class="home-section home-faq" aria-label="Frequently asked questions">
+   <div class="home-section-head"><h2>Frequently asked questions</h2><p class="sub">Quick answers about tests, saving progress and your bank.</p></div>
+   <div class="faq-stack">${faqItems}</div>
+  </section>
+ </div>
+
+ <section class="home-stats-band" aria-label="Workspace statistics">
+  <div class="wrap home-stats">
+   <div class="home-stats-grid">
+    <div><b>${totalPapers.toLocaleString('en-IN')}</b><span>${totalPapers===1?'paper in bank':'papers in bank'}</span></div>
+    <div><b>${workspaceDone.length.toLocaleString('en-IN')}</b><span>${workspaceDone.length===1?'test completed':'tests completed'}</span></div>
+    <div><b>${totalAnswered.toLocaleString('en-IN')}</b><span>${totalAnswered===1?'question answered':'questions answered'}</span></div>
+   </div>
+   <small>Live totals from your Testbank workspace</small>
   </div>
  </section>
 
- <section id="home-exams" class="home-section" aria-label="Choose your exam">
-  <div class="between home-section-head">
-   <div><h2>Choose Your Exam</h2><p class="sub">Start focused preparation for your target examination.</p></div>
-   ${exams.length>4?button((showAllExams?'Show fewer':'View all exams')+' '+ic('chevron',15),'home-toggle-exams','plain'):button('Browse Tests '+ic('chevron',15),'explore-all-exams','plain')}
-  </div>
-  <div class="exam-grid">${examCards}</div>
- </section>
-
- <section class="home-section" aria-label="Featured tests">
-  <div class="between home-section-head">
-   <div><h2>Featured Tests</h2><p class="sub">Jump straight into a real paper from your question bank.</p></div>
-   ${featured.length?button('View all tests '+ic('chevron',15),'go:tests','plain'):''}
-  </div>
-  <div class="featured-grid">${featuredCards}</div>
- </section>
-
- <footer class="site-footer">
-  <div class="footer-grid">
-   <div class="footer-brand">${logo}<p>Your personal workspace for SSC previous-year papers, realistic mock tests and focused revision.</p></div>
-   <div class="footer-links"><h4>Product</h4>
-    <button type="button" data-action="go:home">Home</button>
-    <button type="button" data-action="home-tab:full">Full-Length Tests</button>
-    <button type="button" data-action="home-tab:sectional">Sectional Tests</button>
-    <button type="button" data-action="home-tab:chapters">Chapters</button>
-    <button type="button" data-action="go:history">History</button>
+ <footer class="site-footer-band">
+  <div class="wrap site-footer">
+   <div class="footer-grid">
+    <div class="footer-brand">${logo}<p>Your personal workspace for previous-year papers, realistic mock tests and focused revision.</p></div>
+    <div class="footer-links"><h4>Platform</h4>
+     <button type="button" data-action="go:home">Home</button>
+     <button type="button" data-action="explore-all-exams">Tests</button>
+     <button type="button" data-action="home-tab:full">Full-Length</button>
+     <button type="button" data-action="home-tab:sectional">Sectional</button>
+     <button type="button" data-action="go:history">History</button>
+    </div>
+    <div class="footer-links"><h4>Exams</h4>
+     ${footerExamLinks}
+    </div>
+    <div class="footer-links"><h4>Support</h4>
+     <button type="button" data-action="go:profile">Profile</button>
+     <button type="button" data-action="go:settings">Preferences</button>
+     <button type="button" data-action="go:help">Help &amp; Support</button>
+     <button type="button" data-action="go:notebook">Mistake Notebook</button>
+    </div>
    </div>
-   <div class="footer-links"><h4>Support</h4>
-    <button type="button" data-action="go:profile">Profile</button>
-    <button type="button" data-action="go:settings">Preferences</button>
-    <button type="button" data-action="go:help">Help &amp; Support</button>
-    <button type="button" data-action="go:notebook">Mistake Notebook</button>
-   </div>
+   <div class="between footer-bottom"><small>© 2026 Testbank. All rights reserved.</small><small>Personal Exam Practice Workspace</small></div>
   </div>
-  <div class="between footer-bottom"><small>© 2026 Testbank. All rights reserved.</small><small>Personal SSC Exam Practice Workspace</small></div>
  </footer>
  </main>`;
 }

@@ -4,8 +4,8 @@ import {buildFullTest} from './catalog.js';
 import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=35';
-import * as portal from './portal.js?v=35';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=38';
+import * as portal from './portal.js?v=38';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -283,10 +283,10 @@ function top(){
  return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user:profileUser(),profileOpen,navOpen});
 }
 function homeLanding(){
- const qs=questions(),completed=done(),activeList=liveAttempts();
- featured=portal.featuredTests(qs,ui,targetExam(),{done:completed,live:activeList});
+ const qs=questions(),completed=done();
+ const allDone=state.attempts.filter(a=>a.status==='completed');
  const prog=progress(attempts());
- return portal.homePage({exam:targetExam(),allQs:allQuestions(),qs,done:completed,live:activeList,ui,prog,featured,showAllExams});
+ return portal.homePage({exam:targetExam(),allQs:allQuestions(),qs,done:completed,allDone,ui,prog,showAllExams});
 }
 function home(){const warning='';
  const qs=questions(),completed=done(),activeList=liveAttempts();
