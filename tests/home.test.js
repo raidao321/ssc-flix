@@ -24,20 +24,14 @@ test('homePage renders editorial hero, 3-col exam cards, FAQ, live stats, and 4-
  const html=portal.homePage({
   exam:'',allQs,qs:allQs,done,allDone:done,ui,prog:{streak:3},showAllExams:false
  });
- // Hero & Your Preparation real metrics
+ // Hero without Your Preparation card, with Explore Exams primary and Attempt a Free Mock outlined
  assert.match(html,/Mock Tests for SSC Exams/);
- assert.match(html,/Browse Tests/);
- assert.doesNotMatch(html,/EXAM WORKSPACE|Choose an exam/);
+ assert.match(html,/class="primary" data-action="explore-all-exams"[^>]*>Explore Exams /);
+ assert.match(html,/class="hero-outline" data-action="attempt-free-mock"[^>]*>Attempt a Free Mock</);
+ assert.doesNotMatch(html,/EXAM WORKSPACE|Choose an exam|Browse Tests|Your Preparation|prep-card|prep-scope|prep-badge|home-hero-grid/);
  assert.match(html,/2 papers/);
  assert.match(html,/Detailed solutions/);
  assert.match(html,/English \+ Hindi/);
- assert.match(html,/Your Preparation/);
- assert.match(html,/class="prep-scope"/);
- assert.doesNotMatch(html,/class="prep-badge"/);
- assert.match(html,/38%/); // 3 of 8 unique questions attempted
- assert.match(html,/<b>1<\/b><small>Tests<\/small>/);
- assert.match(html,/<b>67%<\/b><small>Accuracy<\/small>/); // 2 correct / 3 answered
- assert.match(html,/<b>3d<\/b><small>Streak<\/small>/);
  // Exam cards contain only real exams present in bank with natural-case tiers & clean grid structure
  assert.match(html,/Choose your exam/);
  assert.match(html,/SSC CGL/);
@@ -53,8 +47,9 @@ test('homePage renders editorial hero, 3-col exam cards, FAQ, live stats, and 4-
  assert.match(html,/class="site-footer-band"/);
  // No Featured Tests or Newly Added Tests section on Home
  assert.doesNotMatch(html,/Featured Tests|Newly Added Tests|featured-grid/);
- // Zero fake marketing badges, third-party names or ranks
- assert.doesNotMatch(html,/\bFREE\b|\bPREMIUM\b|\bRANK\b|\bK attempts\b|MockTestZone|no login/i);
+ // Zero fake marketing badges, third-party names or ranks (allow only requested "Attempt a Free Mock" label)
+ const htmlWithoutFreeMockBtn=html.replace(/Attempt a Free Mock|attempt-free-mock/g,'');
+ assert.doesNotMatch(htmlWithoutFreeMockBtn,/\bFREE\b|\bPREMIUM\b|\bRANK\b|\bK attempts\b|MockTestZone|no login/i);
  assert.doesNotMatch(html,/#\d{1,5}(?![0-9a-f])/i);
  // FAQ accordion
  assert.match(html,/Frequently asked questions/);
@@ -101,12 +96,21 @@ test('Home navigation, exam card selection, footer exam and tab links work end t
   await import('../src/app.js?home-test');
   const appHtml=()=>element('#app').innerHTML;
   const click=async action=>handlers.click({target:{closest:sel=>sel==='.profile-menu-wrap'?null:{dataset:{action}}}});
-  // Default route is Home with Home nav active, no test cards, FAQ and live stats visible
+  // Default route is Home with Home nav active, no Your Preparation card, Explore Exams & Attempt a Free Mock visible
   assert.match(appHtml(),/class="on"[^>]*data-action="go:home"/);
-  assert.match(appHtml(),/Your Preparation/);
+  assert.doesNotMatch(appHtml(),/Your Preparation|Featured Tests|Newly Added Tests/);
+  assert.match(appHtml(),/Explore Exams/);
+  assert.match(appHtml(),/Attempt a Free Mock/);
   assert.match(appHtml(),/Frequently asked questions/);
   assert.match(appHtml(),/papers in bank/);
-  assert.doesNotMatch(appHtml(),/Featured Tests|Newly Added Tests/);
+
+  // Clicking Attempt a Free Mock opens the quick setup modal for the first available full-length paper
+  await click('attempt-free-mock');
+  const overlayHtml=()=>element('#overlay').innerHTML;
+  assert.match(overlayHtml(),/Test settings/);
+  assert.match(overlayHtml(),/SSC CGL/);
+  assert.match(overlayHtml(),/Start test/);
+  await click('close-modal');
 
   // Clicking Explore on SSC GD scopes globally and opens Tests
   await click('pick-exam:SSC GD');win.hashchange();
@@ -121,11 +125,14 @@ test('Home navigation, exam card selection, footer exam and tab links work end t
   assert.equal(location.hash,'#tests');
   assert.match(appHtml(),/data-action="tab:sectional"[^>]*aria-pressed="true"/);
 
-  // Scoped exam with zero matching questions still shows exam cards, FAQ and live workspace stats
+  // Scoped exam with zero matching questions still shows exam cards, FAQ, live stats, and Attempt a Free Mock falls back to bank
   await handlers.change({target:{id:'target-exam',value:'SSC MTS'}});
   location.hash='#home';win.hashchange();
   assert.match(appHtml(),/Choose your exam/);
   assert.match(appHtml(),/SSC CGL/);
   assert.match(appHtml(),/<b>2<\/b><span>papers in bank<\/span>/);
+  await click('attempt-free-mock');
+  assert.match(overlayHtml(),/Test settings/);
+  assert.match(overlayHtml(),/SSC CGL|SSC GD/);
  }finally{globalThis.setInterval=interval;}
 });

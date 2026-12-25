@@ -4,8 +4,8 @@ import {buildFullTest} from './catalog.js';
 import {config} from './config.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
-import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=38';
-import * as portal from './portal.js?v=38';
+import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=39';
+import * as portal from './portal.js?v=39';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -807,6 +807,14 @@ document.addEventListener('click',async e=>{
  case 'scroll-exams':document.querySelector('#home-exams')?.scrollIntoView?.({behavior:'smooth',block:'start'});break;
  case 'home-toggle-exams':showAllExams=!showAllExams;render();break;
  case 'explore-all-exams':selectExam('');go('tests');break;
+ case 'attempt-free-mock':{
+  const pickFull=(list,scope)=>portal.catalogue(list,{...ui,tab:'full',status:'all',year:'',subject:''},scope,{done:done(),live:liveAttempts()}).list[0];
+  const row=pickFull(questions(),targetExam())||pickFull(allQuestions(),'');
+  if(!row?.questions?.length){toast('No full-length mock test available yet.');go('tests');break;}
+  const minutes=Math.min(360,Math.max(1,row.questions.length));
+  configure(row.questions,row.title,ui.mode||'exam',{minutes,positive:ui.gain,negative:ui.loss});
+  break;
+ }
  case 'pick-exam':selectExam(args.join(':'));go('tests');break;
  case 'home-tab':resetSelection(args[0]||'full');go('tests');break;
  case 'start-featured':{

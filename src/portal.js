@@ -340,32 +340,7 @@ export function homePage({exam,allQs,qs,done=[],allDone=null,ui,prog,showAllExam
  const hasHindi=allQs.some(q=>!q.deleted&&q.hi);
  const workspaceDone=Array.isArray(allDone)?allDone:done;
  const totalAnswered=workspaceDone.reduce((n,a)=>n+(a.answers||[]).filter(v=>v!=null).length,0);
- const seen=new Set();
- let totalCorrect=0,totalWrong=0,scoreSum=0,maxSum=0;
- const bySub=new Map(subjects.map(s=>[s,{correct:0,wrong:0}]));
- for(const a of done){
-  const s=scoreAttempt(a);
-  totalCorrect+=s.correct;totalWrong+=s.wrong;
-  scoreSum+=s.score;maxSum+=a.questions.length*a.positive;
-  a.questions.forEach((q,i)=>{
-   if(a.answers[i]!=null)seen.add(q.id);
-   const sub=subjectOf(q);
-   const bucket=bySub.get(sub);
-   if(!bucket||a.answers[i]==null)return;
-   if(a.answers[i]===q.correct)bucket.correct++;else bucket.wrong++;
-  });
- }
- const attemptedCount=qs.filter(q=>seen.has(q.id)).length;
- const overallPct=qs.length?Math.round(100*attemptedCount/qs.length):0;
- const avgScorePct=maxSum>0?Math.round(100*Math.max(0,scoreSum)/maxSum):null;
- const overallAcc=totalCorrect+totalWrong?Math.round(100*totalCorrect/(totalCorrect+totalWrong)):null;
  const activeKey=examKey(exam);
- const subjectRows=subjects.map(label=>{
-  const {correct,wrong}=bySub.get(label);
-  const acc=correct+wrong?Math.round(100*correct/(correct+wrong)):null;
-  const cls=acc==null?'':acc<65?'low':'';
-  return `<div class="prep-row"><div class="between"><span>${esc(label)}</span><b>${acc==null?'—':acc+'%'}</b></div><div class="prep-bar"><i class="${cls}" style="width:${acc??0}%"></i></div></div>`;
- }).join('');
  const examCards=visibleExams.length?visibleExams.map((item,idx)=>{
   const active=activeKey&&activeKey===item.key;
   const pLabel=item.paperCount+(item.paperCount===1?' paper':' papers');
@@ -381,34 +356,22 @@ export function homePage({exam,allQs,qs,done=[],allDone=null,ui,prog,showAllExam
   <p class="exam-desc">${esc(metaLine)}</p>
   </article>`;
  }).join(''):`<div class="card pad gap home-empty"><h3>No exams in your bank yet</h3><p>Add questions in Question Management to populate your exam dashboard.</p><div class="line">${button('Open Question Management','go:management','primary')}</div></div>`;
- const footerExamLinks=exams.length?exams.slice(0,6).map(e=>`<button type="button" data-action="pick-exam:${esc(e.name)}">${esc(e.name)}</button>`).join(''):`<button type="button" data-action="explore-all-exams">Browse Tests</button>`;
+ const footerExamLinks=exams.length?exams.slice(0,6).map(e=>`<button type="button" data-action="pick-exam:${esc(e.name)}">${esc(e.name)}</button>`).join(''):`<button type="button" data-action="explore-all-exams">Explore Exams</button>`;
  const faqItems=homeFaqs.map(([q,a])=>`<details class="faq-item"><summary><span>${esc(q)}</span><span class="faq-plus" aria-hidden="true"></span></summary><p>${esc(a)}</p></details>`).join('');
  return `<main class="home-page" aria-label="Home overview">
  <div class="wrap home-main">
-  <section class="home-hero" aria-label="Welcome and preparation summary">
-   <div class="home-hero-grid">
-    <div class="home-hero-copy">
-     <h1>${esc(heroHeading(exams))}</h1>
-     <p>Practice previous-year papers, sectional drills and topic chapters with realistic timers, saved progress and weak-area insights.</p>
-     <div class="home-ctas">
-      ${button('Browse Tests '+ic('arrow',15),'explore-all-exams','primary')}
-     </div>
-     <div class="home-checks">
-      <span>${ic('check',15)}${totalPapers.toLocaleString('en-IN')} ${totalPapers===1?'paper':'papers'}</span>
-      <span>${ic('check',15)}Detailed solutions</span>
-      <span>${ic('check',15)}${hasHindi?'English + Hindi':'Timed exam mode'}</span>
-     </div>
+  <section class="home-hero" aria-label="Welcome">
+   <div class="home-hero-copy">
+    <h1>${esc(heroHeading(exams))}</h1>
+    <p>Practice previous-year papers, sectional drills and topic chapters with realistic timers, saved progress and weak-area insights.</p>
+    <div class="home-ctas">
+     ${button('Explore Exams '+ic('arrow',15),'explore-all-exams','primary')}
+     ${button('Attempt a Free Mock','attempt-free-mock','hero-outline')}
     </div>
-    <div class="prep-card">
-     <div class="between prep-head"><h3>Your Preparation</h3><span class="prep-scope">${esc(exam||'All exams')}</span></div>
-     <div class="prep-row prep-overall"><div class="between"><span>Overall Progress</span><b>${overallPct}%</b></div><div class="prep-bar"><i style="width:${overallPct}%"></i></div></div>
-     <div class="prep-subjects">${subjectRows}</div>
-     <div class="prep-stats">
-      <div><b>${done.length}</b><small>Tests</small></div>
-      <div><b>${avgScorePct==null?'—':avgScorePct+'%'}</b><small>Avg Score</small></div>
-      <div><b>${overallAcc==null?'—':overallAcc+'%'}</b><small>Accuracy</small></div>
-      <div><b>${prog?.streak||0}d</b><small>Streak</small></div>
-     </div>
+    <div class="home-checks">
+     <span>${ic('check',15)}${totalPapers.toLocaleString('en-IN')} ${totalPapers===1?'paper':'papers'}</span>
+     <span>${ic('check',15)}Detailed solutions</span>
+     <span>${ic('check',15)}${hasHindi?'English + Hindi':'Timed exam mode'}</span>
     </div>
    </div>
   </section>
